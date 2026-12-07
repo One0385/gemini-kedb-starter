@@ -1,0 +1,165 @@
+[
+  {
+    "id": "KE-001",
+    "title": "PostgreSQL Connection Pool Exhaustion Under Burst Traffic",
+    "service": "cloud-sql-pool",
+    "severity": "SEV-1",
+    "symptoms": [
+      "HTTP 503 Service Unavailable from ledger-sync-worker",
+      "remaining connection slots are reserved for non-replication superuser roles",
+      "SQLAlchemy QueuePool limit exceeded timeout 30s"
+    ],
+    "root_cause": "Short-lived worker pods opened direct connections without PgBouncer transaction pooling, exhausting Cloud SQL max_connections during morning batch reconciliation.",
+    "workaround_steps": [
+      "Route worker traffic through the PgBouncer transaction pooler endpoint on port 6432.",
+      "Cap app-side pool_size=5 and max_overflow=2 per Cloud Run instance.",
+      "Terminate idle-in-transaction sessions older than 120 seconds via admin view."
+    ],
+    "permanent_fix": "Enforce PgBouncer sidecar and connection budget alerts at 75% pool saturation.",
+    "status": "APPROVED",
+    "submitted_by": "sre-oncall-bot",
+    "approver": "platform-lead"
+  },
+  {
+    "id": "KE-002",
+    "title": "Ingress TLS Leaf Certificate Rotation SAN Mismatch",
+    "service": "ingress-tls-controller",
+    "severity": "SEV-1",
+    "symptoms": [
+      "SSL_ERROR_BAD_CERT_DOMAIN on webhook callbacks",
+      "x509: certificate is valid for *.internal.example, not payflow-gateway",
+      "External partner webhooks failing TLS handshake"
+    ],
+    "root_cause": "Automated cert renewal issued a certificate missing the secondary Subject Alternative Name (SAN) entry for the legacy webhook subdomain.",
+    "workaround_steps": [
+      "Re-issue managed certificate secret including both primary and legacy webhook DNS names.",
+      "Trigger rolling ingress secret reload without dropping active keep-alive sockets.",
+      "Verify SAN list via openssl s_client before closing triage."
+    ],
+    "permanent_fix": "Pin SAN list assertions in deployment policy checks.",
+    "status": "APPROVED",
+    "submitted_by": "netops-engineer",
+    "approver": "security-ops"
+  },
+  {
+    "id": "KE-003",
+    "title": "OAuth2 JWKS Cache Staleness Rejecting Fresh Sign-In Tokens",
+    "service": "auth-token-broker",
+    "severity": "SEV-2",
+    "symptoms": [
+      "401 Unauthorized after IdP key rotation window",
+      "JWT signature verification failed: unknown kid",
+      "Intermittent mobile login failures across payflow-gateway"
+    ],
+    "root_cause": "Gateway token validator cached the public JWKS document for 24 hours without triggering a background refresh when encountering an unrecognized key ID (kid).",
+    "workaround_steps": [
+      "Send SIGUSR1 or call admin cache-flush endpoint on auth-token-broker instances to purge stale JWKS.",
+      "Confirm new kid appears in /.well-known/jwks.json response within 5 seconds.",
+      "Monitor 401 rate drop back under baseline (<0.1%)."
+    ],
+    "permanent_fix": "Implement stale-while-revalidate JWKS refresh triggered on unknown kid misses (max 1 refresh/min).",
+    "status": "APPROVED",
+    "submitted_by": "iam-engineer",
+    "approver": "platform-lead"
+  },
+  {
+    "id": "KE-004",
+    "title": "RADIUS Edge Wireless VLAN Assignment Timeout",
+    "service": "radius-edge-gateway",
+    "severity": "SEV-2",
+    "symptoms": [
+      "802.1X EAP-TLS handshake timeout on campus AP group",
+      "RADIUS Access-Request retransmissions exceeding threshold",
+      "Users placed into fallback quarantine VLAN unexpectedly"
+    ],
+    "root_cause": "Primary LDAP attribute lookup timed out on stale read-replica routing, causing RADIUS dynamic VLAN assignment policies to fail before EAP timeout.",
+    "workaround_steps": [
+      "Switch radius-edge-gateway directory lookup pool to healthy low-latency replica endpoint.",
+      "Clear stalled accounting sessions for affected AP subnet.",
+      "Verify 100% Access-Accept latency returns below 250ms."
+    ],
+    "permanent_fix": "Add active health probe failover and SLA alert rule on RADIUS RTT > 400ms.",
+    "status": "APPROVED",
+    "submitted_by": "netops-engineer",
+    "approver": "it-ops-lead"
+  },
+  {
+    "id": "KE-005",
+    "title": "Pub/Sub Dead-Letter Queue Spike After Schema Bump",
+    "service": "ledger-sync-worker",
+    "severity": "SEV-2",
+    "symptoms": [
+      "Dead-letter subscription backlog exceeding 5,000 messages",
+      "ValidationError: field currency_minor_units missing",
+      "Settlement delay alerts firing in AIOps dashboard"
+    ],
+    "root_cause": "Upstream producer rolled out v2 event envelope missing backward-compatible default for optional integer field expected by strict consumer schema.",
+    "workaround_steps": [
+      "Deploy schema hotfix enabling default=0 fallback on optional v1 legacy events.",
+      "Seek dead-letter snapshot and replay queued messages at throttled 200 msg/sec.",
+      "Confirm unacked backlog drains to zero without duplicate writes via idempotency key."
+    ],
+    "permanent_fix": "Gate schema changes with consumer contract tests in CI.",
+    "status": "APPROVED",
+    "submitted_by": "data-platform-eng",
+    "approver": "platform-lead"
+  },
+  {
+    "id": "KE-006",
+    "title": "API Gateway 502 Bad Gateway from Upstream Keep-Alive Race",
+    "service": "payflow-gateway",
+    "severity": "SEV-1",
+    "symptoms": [
+      "Spikes of HTTP 502 upstream prematurely closed connection",
+      "Zero application exception logs inside backend container",
+      "Failures correlate with low-to-medium idle traffic"
+    ],
+    "root_cause": "Upstream ASGI server idle keep-alive timeout (5s) was shorter than Envoy/Gateway connection pool idle timeout (60s), creating a half-closed socket race.",
+    "workaround_steps": [
+      "Increase backend uvicorn --timeout-keep-alive from 5s to 75s so gateway closes idle sockets first.",
+      "Perform zero-downtime rolling revision update across Cloud Run / GKE pods.",
+      "Validate 502 error counter drops to zero across 10-minute window."
+    ],
+    "permanent_fix": "Standardize upstream keep-alive > ingress pool timeout across Helm/Cloud Run templates.",
+    "status": "APPROVED",
+    "submitted_by": "cloud-sre",
+    "approver": "it-ops-lead"
+  },
+  {
+    "id": "KE-007",
+    "title": "Artifact Registry Pull Rate Limit During Autoscaling Event",
+    "service": "payflow-gateway",
+    "severity": "SEV-3",
+    "symptoms": [
+      "ErrImagePull 429 Too Many Requests on regional burst nodes",
+      "Cold start latency exceeding 45 seconds"
+    ],
+    "root_cause": "Init script pulled uncached utility base layer from public Docker Hub instead of mirrored private Artifact Registry remote repository.",
+    "workaround_steps": [
+      "Point Dockerfile FROM reference to regional Artifact Registry pull-through cache mirror.",
+      "Pre-warm critical Cloud Run revisions prior to scheduled traffic window."
+    ],
+    "permanent_fix": "Disallow direct external registry pulls in Cloud Build admission policy.",
+    "status": "IN_REVIEW",
+    "submitted_by": "cloud-sre",
+    "approver": null
+  },
+  {
+    "id": "KE-008",
+    "title": "Cron Scheduler Timezone Drift Causing Duplicate Batch Lock",
+    "service": "ledger-sync-worker",
+    "severity": "SEV-3",
+    "symptoms": [
+      "Distributed mutex lock contention at 00:00 UTC vs 08:00 MYT",
+      "Warning: batch job already active in another region"
+    ],
+    "root_cause": "Draft note: suspect Cloud Scheduler cron timezone flag mismatch between staging and production Terraform vars.",
+    "workaround_steps": [
+      "Verify scheduler time_zone='Asia/Kuala_Lumpur' before promoting workaround."
+    ],
+    "permanent_fix": null,
+    "status": "DRAFT",
+    "submitted_by": "junior-sre",
+    "approver": null
+  }
+]

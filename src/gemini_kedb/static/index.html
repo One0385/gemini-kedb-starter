@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gemini KEDB Starter — AI Triage & Approval Portal</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --blue: #2563eb;
+      --blue-soft: #eff6ff;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --red: #dc2626;
+      --red-soft: #fef2f2;
+    }
+    html.dark {
+      --bg: #020617;
+      --surface: #0f172a;
+      --surface-muted: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+      --blue: #60a5fa;
+      --blue-soft: rgba(37, 99, 235, 0.16);
+      --emerald: #34d399;
+      --emerald-soft: rgba(5, 150, 105, 0.16);
+      --amber: #fbbf24;
+      --amber-soft: rgba(180, 83, 9, 0.16);
+      --red: #f87171;
+      --red-soft: rgba(220, 38, 38, 0.16);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+    .header {
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      padding: 16px 24px;
+    }
+    .header-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand h1 { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; }
+    .brand p { font-size: 0.85rem; color: var(--muted); }
+    .header-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+    }
+    .pill.live { background: var(--emerald-soft); color: var(--emerald); border-color: var(--emerald); }
+    .pill.demo { background: var(--blue-soft); color: var(--blue); border-color: var(--blue); }
+    .btn {
+      cursor: pointer;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 14px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn-primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .btn-success { background: #059669; color: #fff; border-color: #059669; }
+    .btn-danger { background: #dc2626; color: #fff; border-color: #dc2626; }
+    .container { max-width: 960px; margin: 0 auto; padding: 24px; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .tab {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 0.92rem;
+      font-weight: 700;
+      padding: 10px 16px;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    label { display: block; font-size: 0.82rem; font-weight: 700; margin-bottom: 6px; }
+    input, textarea, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.92rem;
+    }
+    .search-row { display: flex; gap: 10px; margin-bottom: 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .status-badge {
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .status-APPROVED { background: var(--emerald-soft); color: var(--emerald); }
+    .status-IN_REVIEW { background: var(--amber-soft); color: var(--amber); }
+    .status-DRAFT { background: var(--blue-soft); color: var(--blue); }
+    .status-REJECTED { background: var(--red-soft); color: var(--red); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .steps-list { margin: 10px 0 0 18px; }
+    .steps-list li { margin-bottom: 4px; }
+    .muted { color: var(--muted); font-size: 0.86rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    details { margin-top: 10px; font-size: 0.82rem; color: var(--muted); }
+    .notice { font-size: 0.78rem; color: var(--muted); text-align: center; margin-top: 24px; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <div class="brand">
+        <h1>Gemini KEDB Starter</h1>
+        <p>Natural-language Known Error triage + multi-stage approval governance (Synthetic Demo Data)</p>
+      </div>
+      <div class="header-meta">
+        <span id="engineBadge" class="pill demo">Engine: checking...</span>
+        <span id="countsBadge" class="pill">Approved: --</span>
+        <button id="themeBtn" class="btn" type="button">Toggle Theme</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <nav class="tabs" aria-label="Workspace Sections">
+      <button class="tab active" data-tab="triage" type="button">1. AI Triage Search</button>
+      <button class="tab" data-tab="governance" type="button">2. Governance Queue</button>
+      <button class="tab" data-tab="create" type="button">3. Submit Draft</button>
+    </nav>
+
+    <!-- TAB 1: TRIAGE SEARCH -->
+    <section id="panel-triage" class="panel active">
+      <div class="card">
+        <label for="queryInput">Incident Symptoms / Error Logs</label>
+        <div class="search-row">
+          <input id="queryInput" type="text" placeholder="e.g. ledger-sync-worker seeing HTTP 503 connection pool exhausted" />
+          <button id="searchBtn" class="btn btn-primary" type="button">Search KEDB</button>
+        </div>
+        <div class="chips" aria-label="Sample incident queries">
+          <button class="chip" type="button" data-query="ledger-sync-worker HTTP 503 connection pool exhausted">DB connection pool exhausted</button>
+          <button class="chip" type="button" data-query="payflow-gateway intermittent 502 upstream prematurely closed connection">Gateway 502 keep-alive race</button>
+          <button class="chip" type="button" data-query="401 Unauthorized unknown kid after IdP rotation">OAuth JWKS unknown kid</button>
+          <button class="chip" type="button" data-query="802.1X EAP-TLS handshake timeout on campus AP">RADIUS wireless VLAN timeout</button>
+        </div>
+      </div>
+      <div id="triageResult"></div>
+    </section>
+
+    <!-- TAB 2: GOVERNANCE QUEUE -->
+    <section id="panel-governance" class="panel">
+      <div class="filter-bar">
+        <button class="btn filter-btn" data-status="" type="button">All</button>
+        <button class="btn filter-btn" data-status="IN_REVIEW" type="button">In Review</button>
+        <button class="btn filter-btn" data-status="DRAFT" type="button">Draft</button>
+        <button class="btn filter-btn" data-status="APPROVED" type="button">Approved</button>
+        <button class="btn filter-btn" data-status="REJECTED" type="button">Rejected</button>
+      </div>
+      <div id="recordsList"></div>
+    </section>
+
+    <!-- TAB 3: CREATE DRAFT -->
+    <section id="panel-create" class="panel">
+      <div class="card">
+        <h2 style="font-size: 1.05rem; margin-bottom: 12px;">Submit New Known Error Draft</h2>
+        <p class="muted" style="margin-bottom: 14px;">New entries always enter <strong>DRAFT</strong> state and cannot appear in live triage until reviewed and approved.</p>
+        <form id="createForm" style="display: grid; gap: 12px;">
+          <div class="grid-2">
+            <div><label for="fTitle">Title</label><input id="fTitle" required placeholder="e.g. Redis connection timeout during burst" /></div>
+            <div><label for="fService">Service</label><input id="fService" required placeholder="e.g. auth-token-broker" /></div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label for="fSeverity">Severity</label>
+              <select id="fSeverity">
+                <option value="SEV-1">SEV-1</option>
+                <option value="SEV-2" selected>SEV-2</option>
+                <option value="SEV-3">SEV-3</option>
+                <option value="SEV-4">SEV-4</option>
+              </select>
+            </div>
+            <div><label for="fAuthor">Submitted By</label><input id="fAuthor" required value="sre-oncall" /></div>
+          </div>
+          <div><label for="fSymptoms">Symptoms (one per line)</label><textarea id="fSymptoms" rows="2" required placeholder="ConnectionResetError on token cache lookup"></textarea></div>
+          <div><label for="fRootCause">Root Cause</label><textarea id="fRootCause" rows="2" required placeholder="Client socket pool lacked idle health probes."></textarea></div>
+          <div><label for="fWorkaround">Workaround Steps (one per line)</label><textarea id="fWorkaround" rows="2" required placeholder="Restart auth-token-broker pods to clear stale sockets."></textarea></div>
+          <div><button class="btn btn-primary" type="submit">Create Draft Record</button></div>
+        </form>
+        <div id="createFeedback" class="muted" style="margin-top: 10px;"></div>
+      </div>
+    </section>
+
+    <p class="notice">100% synthetic cloud/fintech incident scenarios — built to demonstrate Gemini structured triage &amp; HITL governance cleanly without disclosing proprietary data.</p>
+  </main>
+
+  <script>
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let activeFilter = '';
+
+    async function refreshHealth() {
+      const res = await fetch('/health');
+      const data = await res.json();
+      const badge = document.getElementById('engineBadge');
+      const counts = document.getElementById('countsBadge');
+      const isLive = data.engine !== 'offline-keyword-demo';
+      badge.className = 'pill ' + (isLive ? 'live' : 'demo');
+      badge.textContent = (isLive ? 'Live Gemini: ' : 'Demo Mode: ') + data.engine;
+      counts.textContent = `Approved for Search: ${data.approved_count} / ${data.total_count}`;
+    }
+
+    async function runSearch(queryText) {
+      const box = document.getElementById('triageResult');
+      const q = (queryText ?? document.getElementById('queryInput').value).trim();
+      if (!q) {
+        box.innerHTML = '<div class="card">Please enter incident symptoms to search.</div>';
+        return;
+      }
+      box.innerHTML = '<div class="card muted">Searching approved Known Error Database...</div>';
+      const res = await fetch('/api/triage/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: q })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        box.innerHTML = `<div class="card">Error: ${esc(data.detail || res.statusText)}</div>`;
+        return;
+      }
+      if (!data.matched) {
+        box.innerHTML = `
+          <div class="card">
+            <span class="status-badge status-IN_REVIEW">No Approved Match</span>
+            <h3 style="margin-top:8px;">Escalate for SME Triage</h3>
+            <p class="muted" style="margin-top:6px;">${esc(data.rationale)}</p>
+            <p class="muted" style="margin-top:8px;">Engine: <strong>${esc(data.engine)}</strong></p>
+          </div>`;
+        return;
+      }
+      box.innerHTML = `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="status-badge status-APPROVED">Matched ${esc(data.matched_id)} · ${esc(data.service)}</span>
+            <span class="pill">Confidence: ${Math.round(data.confidence * 100)}% · Engine: ${esc(data.engine)}</span>
+          </div>
+          <h3 style="margin-top:10px;font-size:1.1rem;">${esc(data.title)}</h3>
+          <p style="margin-top:8px;"><strong>Root Cause:</strong> ${esc(data.root_cause)}</p>
+          <p style="margin-top:10px;"><strong>Verified Workaround Steps:</strong></p>
+          <ol class="steps-list">${data.workaround_steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+          <p class="muted" style="margin-top:10px;">Rationale: ${esc(data.rationale)}</p>
+        </div>`;
+    }
+
+    async function loadRecords(statusFilter = activeFilter) {
+      activeFilter = statusFilter;
+      const url = statusFilter ? `/api/known-errors?status=${encodeURIComponent(statusFilter)}` : '/api/known-errors';
+      const res = await fetch(url);
+      const records = await res.json();
+      const list = document.getElementById('recordsList');
+      if (!records.length) {
+        list.innerHTML = '<div class="card muted">No known-error records in this state.</div>';
+        return;
+      }
+      list.innerHTML = records.map((r) => `
+        <article class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <strong>${esc(r.id)}</strong> · <span class="muted">${esc(r.service)} (${esc(r.severity)})</span>
+            </div>
+            <span class="status-badge status-${esc(r.status)}">${esc(r.status)}</span>
+          </div>
+          <h3 style="margin-top:6px;font-size:1rem;">${esc(r.title)}</h3>
+          <p class="muted" style="margin-top:4px;">${esc(r.root_cause)}</p>
+          ${r.rejection_reason ? `<p style="color:var(--red);font-size:0.84rem;margin-top:6px;"><strong>Rejection Note:</strong> ${esc(r.rejection_reason)}</p>` : ''}
+          <div class="actions">
+            ${(r.status === 'DRAFT' || r.status === 'REJECTED') ? `<button class="btn btn-primary" onclick="transition('${esc(r.id)}','submit')">Submit for Review</button>` : ''}
+            ${r.status === 'IN_REVIEW' ? `<button class="btn btn-success" onclick="transition('${esc(r.id)}','approve')">Approve into KEDB</button><button class="btn btn-danger" onclick="rejectRecord('${esc(r.id)}')">Reject</button>` : ''}
+          </div>
+          <details>
+            <summary>Audit Trail (${r.audit_trail.length} events)</summary>
+            <ul style="margin:8px 0 0 18px;">
+              ${r.audit_trail.map((a) => `<li><strong>${esc(a.action)}</strong> by ${esc(a.actor)} (${esc(a.from_status || 'NEW')} → ${esc(a.to_status)}) ${a.note ? '— ' + esc(a.note) : ''}</li>`).join('')}
+            </ul>
+          </details>
+        </article>`).join('');
+    }
+
+    async function transition(id, action) {
+      await fetch(`/api/known-errors/${encodeURIComponent(id)}/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actor: 'problem-manager' })
+      });
+      await Promise.all([refreshHealth(), loadRecords()]);
+    }
+
+    async function rejectRecord(id) {
+      const reason = window.prompt('Enter rejection reason for the author:', 'Needs validation evidence');
+      if (!reason || !reason.trim()) return;
+      await fetch(`/api/known-errors/${encodeURIComponent(id)}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actor: 'problem-manager', reason: reason.trim() })
+      });
+      await Promise.all([refreshHealth(), loadRecords()]);
+    }
+
+    document.querySelectorAll('.tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+        if (btn.dataset.tab === 'governance') loadRecords();
+      });
+    });
+
+    document.querySelectorAll('.chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.getElementById('queryInput').value = chip.dataset.query;
+        runSearch(chip.dataset.query);
+      });
+    });
+
+    document.querySelectorAll('.filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => loadRecords(btn.dataset.status));
+    });
+
+    document.getElementById('searchBtn').addEventListener('click', () => runSearch());
+    document.getElementById('queryInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') runSearch();
+    });
+    document.getElementById('themeBtn').addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+    });
+
+    document.getElementById('createForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const splitLines = (v) => v.split('\n').map((s) => s.trim()).filter(Boolean);
+      const res = await fetch('/api/known-errors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: document.getElementById('fTitle').value.trim(),
+          service: document.getElementById('fService').value.trim(),
+          severity: document.getElementById('fSeverity').value,
+          submitted_by: document.getElementById('fAuthor').value.trim(),
+          symptoms: splitLines(document.getElementById('fSymptoms').value),
+          root_cause: document.getElementById('fRootCause').value.trim(),
+          workaround_steps: splitLines(document.getElementById('fWorkaround').value),
+        })
+      });
+      const out = await res.json();
+      const fb = document.getElementById('createFeedback');
+      if (res.ok) {
+        fb.textContent = `Created ${out.id} in DRAFT status. Open Governance Queue to submit and approve it.`;
+        e.target.reset();
+        await refreshHealth();
+      } else {
+        fb.textContent = `Error: ${out.detail || res.statusText}`;
+      }
+    });
+
+    refreshHealth();
+  </script>
+</body>
+</html>
