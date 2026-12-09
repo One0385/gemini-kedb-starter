@@ -100,6 +100,11 @@ resource "google_cloud_run_v2_service" "kedb" {
         value = "gemini-3.5-flash-lite"
       }
 
+      env {
+        name  = "RATE_LIMIT_PER_MINUTE"
+        value = "60"
+      }
+
       startup_probe {
         http_get {
           path = "/health"
