@@ -1,0 +1,7 @@
+project_id            = "your-gcp-project-id"
+region                = "us-central1"
+service_name          = "gemini-kedb-starter"
+container_image       = "us-central1-docker.pkg.dev/your-gcp-project-id/gemini-kedb-starter/app:v2"
+allow_unauthenticated = true
+billing_account_id    = ""
+budget_amount_usd     = 1

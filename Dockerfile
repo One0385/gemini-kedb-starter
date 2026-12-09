@@ -21,4 +21,4 @@ USER appuser
 
 EXPOSE 8080
 
-CMD ["uv", "run", "--no-sync", "uvicorn", "gemini_kedb.api:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["sh", "-c", "uv run --no-sync uvicorn gemini_kedb.api:app --host 0.0.0.0 --port ${PORT:-8080}"]

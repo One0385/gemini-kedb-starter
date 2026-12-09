@@ -4,12 +4,24 @@ from __future__ import annotations
 
 from gemini_kedb.models import (
     AuditEntry,
+    FieldDiff,
     KnownErrorCreate,
     KnownErrorRecord,
     KnownErrorStatus,
+    KnownErrorUpdate,
     utc_now,
 )
-from gemini_kedb.store import InMemoryKnownErrorStore
+from gemini_kedb.store import KnownErrorStore
+
+_EDITABLE_FIELDS = (
+    "title",
+    "service",
+    "severity",
+    "symptoms",
+    "root_cause",
+    "workaround_steps",
+    "permanent_fix",
+)
 
 
 class KnownErrorNotFoundError(Exception):
@@ -23,7 +35,7 @@ class InvalidStateTransitionError(Exception):
 class GovernanceService:
     """Enforces human-in-the-loop review before known errors enter live triage."""
 
-    def __init__(self, store: InMemoryKnownErrorStore) -> None:
+    def __init__(self, store: KnownErrorStore) -> None:
         self._store = store
 
     def create_draft(self, payload: KnownErrorCreate) -> KnownErrorRecord:
@@ -107,6 +119,63 @@ class GovernanceService:
     def list_approved(self) -> list[KnownErrorRecord]:
         """List only APPROVED records eligible for triage retrieval."""
         return self._store.list_approved()
+
+    def edit_record(self, record_id: str, payload: KnownErrorUpdate) -> KnownErrorRecord:
+        """Update record fields, log field diffs, and demote APPROVED records back to IN_REVIEW."""
+        record = self._store.get(record_id)
+        if record is None:
+            raise KnownErrorNotFoundError(f"Known error '{record_id}' was not found.")
+
+        updates: dict[str, object] = {}
+        changes: dict[str, FieldDiff] = {}
+        for field in _EDITABLE_FIELDS:
+            if field not in payload.model_fields_set:
+                continue
+            new_val = getattr(payload, field)
+            # Optional non-nullable fields ignore explicit None values in partial patches.
+            if new_val is None and field != "permanent_fix":
+                continue
+            if field == "permanent_fix" and isinstance(new_val, str):
+                new_val = new_val.strip() or None
+            old_val = getattr(record, field)
+            if old_val != new_val:
+                updates[field] = new_val
+                changes[field] = FieldDiff(before=old_val, after=new_val)
+
+        if not changes:
+            raise ValueError("No changes detected.")
+
+        next_status = (
+            KnownErrorStatus.IN_REVIEW
+            if record.status == KnownErrorStatus.APPROVED
+            else record.status
+        )
+        default_note = (
+            "Edited approved record; re-queued for review"
+            if record.status == KnownErrorStatus.APPROVED
+            else None
+        )
+        now = utc_now()
+        updates.update(
+            {
+                "status": next_status,
+                "approver": None if next_status != KnownErrorStatus.APPROVED else record.approver,
+                "updated_at": now,
+                "audit_trail": [
+                    *record.audit_trail,
+                    AuditEntry(
+                        action="EDIT",
+                        actor=payload.actor,
+                        from_status=record.status,
+                        to_status=next_status,
+                        note=payload.note or default_note,
+                        changes=changes,
+                        timestamp=now,
+                    ),
+                ],
+            }
+        )
+        return self._store.save(record.model_copy(update=updates))
 
     def _transition(
         self,

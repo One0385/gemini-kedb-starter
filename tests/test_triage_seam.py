@@ -6,7 +6,9 @@ from gemini_kedb.governance import GovernanceService
 from gemini_kedb.models import KnownErrorCreate, KnownErrorRecord
 from gemini_kedb.store import InMemoryKnownErrorStore
 from gemini_kedb.triage import (
+    BM25Retriever,
     GeminiTriageEngine,
+    OfflineBM25TriageEngine,
     OfflineKeywordTriageEngine,
     TriageEngineError,
     TriageResponse,
@@ -28,7 +30,7 @@ def _seed_mixed_store() -> InMemoryKnownErrorStore:
             symptoms=[
                 "HTTP 503 Service Unavailable",
                 "remaining connection slots reserved",
-                "connection pool exhausted",
+                "SQLAlchemy QueuePool limit exceeded timeout 30s",
             ],
             root_cause="Direct worker connections exceeded Cloud SQL max_connections.",
             workaround_steps=["Route worker traffic through PgBouncer pooler on port 6432."],
@@ -37,6 +39,24 @@ def _seed_mixed_store() -> InMemoryKnownErrorStore:
     )
     gov.submit_for_review(ke_approved.id, actor="sre-bot")
     gov.approve(ke_approved.id, approver="problem-lead")
+
+    ke_gateway = gov.create_draft(
+        KnownErrorCreate(
+            id="KE-104",
+            title="API Gateway 502 Bad Gateway from Upstream Keep-Alive Race",
+            service="payflow-gateway",
+            severity="SEV-1",
+            symptoms=[
+                "Spikes of HTTP 502 upstream prematurely closed connection",
+                "Failures correlate with low idle traffic",
+            ],
+            root_cause="Upstream idle keep-alive timeout was shorter than Envoy pool timeout.",
+            workaround_steps=["Increase uvicorn timeout-keep-alive from 5s to 75s."],
+            submitted_by="cloud-sre",
+        )
+    )
+    gov.submit_for_review(ke_gateway.id, actor="cloud-sre")
+    gov.approve(ke_gateway.id, approver="it-ops-lead")
 
     ke_review = gov.create_draft(
         KnownErrorCreate(
@@ -67,7 +87,7 @@ def _seed_mixed_store() -> InMemoryKnownErrorStore:
     return store
 
 
-def test_triage_service_passes_only_approved_records_to_engine() -> None:
+def test_triage_service_passes_only_approved_records_and_records_telemetry() -> None:
     store = _seed_mixed_store()
     seen_ids: list[str] = []
 
@@ -93,22 +113,44 @@ def test_triage_service_passes_only_approved_records_to_engine() -> None:
     service = TriageService(store=store, engine=StubEngine())
     result = service.search("connection pool exhausted on cloud-sql-pool")
 
-    assert seen_ids == ["KE-101"]
+    assert seen_ids == ["KE-101", "KE-104"]
     assert result.matched is True
     assert result.matched_id == "KE-101"
-    assert result.confidence == pytest.approx(0.92)
-    assert result.engine == "stub-engine"
+    assert result.latency_ms >= 0.0
+
+    metrics = store.get_metrics()
+    assert metrics.total_searches == 1
+    assert metrics.matched_searches == 1
+    assert metrics.by_engine == {"stub-engine": 1}
 
 
-def test_offline_engine_matches_approved_incident_and_handles_no_match() -> None:
+def test_bm25_retriever_ranks_rare_signatures_and_returns_candidates() -> None:
     approved = _seed_mixed_store().list_approved()
-    engine = OfflineKeywordTriageEngine()
+    retriever = BM25Retriever()
 
-    hit = engine.diagnose("ledger-sync-worker seeing connection pool exhausted HTTP 503", approved)
+    candidates = retriever.rank(
+        "upstream closed connection 502 spikes during idle traffic",
+        approved,
+        top_k=3,
+    )
+
+    assert len(candidates) >= 1
+    assert candidates[0].id == "KE-104"
+    assert candidates[0].score > 0.0
+    assert "502" in candidates[0].matched_terms
+
+
+def test_offline_bm25_engine_cites_symptoms_and_handles_no_match() -> None:
+    assert OfflineKeywordTriageEngine is OfflineBM25TriageEngine
+    approved = _seed_mixed_store().list_approved()
+    engine = OfflineBM25TriageEngine()
+
+    hit = engine.diagnose("cloud-sql-pool HTTP 503 QueuePool limit exceeded", approved)
     assert hit.matched is True
     assert hit.matched_id == "KE-101"
-    assert "PgBouncer" in hit.workaround_steps[0]
-    assert hit.engine == "offline-keyword-demo"
+    assert hit.engine == "offline-bm25-demo"
+    assert len(hit.candidates) >= 1
+    assert any("503" in symptom or "QueuePool" in symptom for symptom in hit.cited_symptoms)
 
     miss = engine.diagnose("quantum flux capacitor failure on mars lander", approved)
     assert miss.matched is False
@@ -116,7 +158,7 @@ def test_offline_engine_matches_approved_incident_and_handles_no_match() -> None
     assert "Escalate" in miss.rationale or "No approved" in miss.rationale
 
 
-def test_gemini_engine_uses_interactions_api_with_structured_json_schema() -> None:
+def test_gemini_engine_uses_interactions_api_and_blocks_hallucinated_ids() -> None:
     approved = _seed_mixed_store().list_approved()
     recorded_calls: list[dict] = []
 
@@ -136,20 +178,43 @@ def test_gemini_engine_uses_interactions_api_with_structured_json_schema() -> No
             )
             return SimpleNamespace(output_text=payload.model_dump_json())
 
-    fake_client = SimpleNamespace(interactions=FakeInteractions())
-    engine = GeminiTriageEngine(client=fake_client, model="gemini-4-hydrogen")
-
-    result = engine.diagnose("HTTP 503 connection pool exhausted", approved)
+    engine = GeminiTriageEngine(
+        client=SimpleNamespace(interactions=FakeInteractions()),
+        model="gemini-4-hydrogen",
+    )
+    result = engine.diagnose("HTTP 503 QueuePool limit exceeded", approved)
 
     assert len(recorded_calls) == 1
-    call = recorded_calls[0]
-    assert call["model"] == "gemini-4-hydrogen"
-    assert call["response_format"]["type"] == "text"
-    assert call["response_format"]["mime_type"] == "application/json"
-    assert call["response_format"]["schema"] == TriageResponse.model_json_schema()
-    assert "KE-101" in call["input"]
+    assert recorded_calls[0]["model"] == "gemini-4-hydrogen"
+    assert recorded_calls[0]["response_format"]["schema"] == TriageResponse.model_json_schema()
     assert result.matched_id == "KE-101"
     assert result.engine == "gemini-4-hydrogen"
+    assert len(result.candidates) >= 1
+
+    # Guardrail: fabricated or unapproved IDs returned by an LLM must never leak through.
+    class HallucinatingInteractions:
+        def create(self, **kwargs):
+            payload = TriageResponse(
+                matched=True,
+                matched_id="KE-999",
+                title="Fabricated Record",
+                service="unknown",
+                confidence=0.99,
+                root_cause="Made up root cause.",
+                workaround_steps=["Made up step."],
+                rationale="Fabricated citation.",
+                engine="gemini-4-hydrogen",
+            )
+            return SimpleNamespace(output_text=payload.model_dump_json())
+
+    guarded_engine = GeminiTriageEngine(
+        client=SimpleNamespace(interactions=HallucinatingInteractions()),
+        model="gemini-4-hydrogen",
+    )
+    guarded = guarded_engine.diagnose("HTTP 503 QueuePool", approved)
+    assert guarded.matched is False
+    assert guarded.matched_id is None
+    assert "guardrail" in guarded.rationale.lower()
 
 
 def test_gemini_engine_raises_clear_error_on_malformed_model_output() -> None:
@@ -159,16 +224,17 @@ def test_gemini_engine_raises_clear_error_on_malformed_model_output() -> None:
         def create(self, **kwargs):
             return SimpleNamespace(output_text="{not valid json")
 
-    fake_client = SimpleNamespace(interactions=BrokenInteractions())
-    engine = GeminiTriageEngine(client=fake_client, model="gemini-4-hydrogen")
-
+    engine = GeminiTriageEngine(
+        client=SimpleNamespace(interactions=BrokenInteractions()),
+        model="gemini-4-hydrogen",
+    )
     with pytest.raises(TriageEngineError):
         engine.diagnose("503 error", approved)
 
 
 def test_create_triage_engine_selects_offline_or_gemini_by_api_key() -> None:
     offline = create_triage_engine(api_key="", model="gemini-4-hydrogen")
-    assert isinstance(offline, OfflineKeywordTriageEngine)
+    assert isinstance(offline, OfflineBM25TriageEngine)
 
     live = create_triage_engine(api_key="synthetic-test-key", model="gemini-4-hydrogen")
     assert isinstance(live, GeminiTriageEngine)

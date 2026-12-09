@@ -3,225 +3,737 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gemini KEDB Starter — AI Triage & Approval Portal</title>
+  <title>Gemini KEDB: Known Error Search and Approval Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #f8fafc;
-      --surface: #ffffff;
-      --surface-muted: #f1f5f9;
-      --text: #0f172a;
-      --muted: #475569;
-      --border: #cbd5e1;
-      --blue: #2563eb;
-      --blue-soft: #eff6ff;
-      --emerald: #059669;
-      --emerald-soft: #ecfdf5;
-      --amber: #b45309;
-      --amber-soft: #fffbeb;
-      --red: #dc2626;
-      --red-soft: #fef2f2;
+      --bg: #F7F6F2;
+      --surface: #FFFFFF;
+      --surface-inset: #EFECE5;
+      --ink: #17191C;
+      --muted: #4A525D;
+      --border-subtle: #DBD7CE;
+      --border-control: #707885;
+      --accent: #B83B1D;
+      --accent-ink: #FFFFFF;
+      --accent-text: #B83B1D;
+      --status-approved-fg: #0F5E45;
+      --status-approved-bg: #E7F6F0;
+      --status-review-fg: #8A4B00;
+      --status-review-bg: #FEF5E4;
+      --status-draft-fg: #1E4E8C;
+      --status-draft-bg: #EAF2FC;
+      --status-rejected-fg: #9E1C1C;
+      --status-rejected-bg: #FDECEC;
+      --font-sans: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
     }
+
     html.dark {
-      --bg: #020617;
-      --surface: #0f172a;
-      --surface-muted: #1e293b;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --border: #334155;
-      --blue: #60a5fa;
-      --blue-soft: rgba(37, 99, 235, 0.16);
-      --emerald: #34d399;
-      --emerald-soft: rgba(5, 150, 105, 0.16);
-      --amber: #fbbf24;
-      --amber-soft: rgba(180, 83, 9, 0.16);
-      --red: #f87171;
-      --red-soft: rgba(220, 38, 38, 0.16);
+      --bg: #111315;
+      --surface: #191C20;
+      --surface-inset: #22262C;
+      --ink: #F2F0EB;
+      --muted: #B4B8BF;
+      --border-subtle: #2A2F36;
+      --border-control: #6D7684;
+      --accent: #EE6C4D;
+      --accent-ink: #111315;
+      --accent-text: #F48668;
+      --status-approved-fg: #6EE7B7;
+      --status-approved-bg: #102A21;
+      --status-review-fg: #FCD34D;
+      --status-review-bg: #2C2008;
+      --status-draft-fg: #93C5FD;
+      --status-draft-bg: #132238;
+      --status-rejected-fg: #FCA5A5;
+      --status-rejected-bg: #301417;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      font-family: var(--font-sans);
       background: var(--bg);
-      color: var(--text);
+      color: var(--ink);
       line-height: 1.55;
       min-height: 100vh;
     }
-    .header {
-      border-bottom: 1px solid var(--border);
-      background: var(--surface);
-      padding: 16px 24px;
+
+    a[href], button, summary, select, label[for], [role="tab"] {
+      cursor: pointer;
     }
-    .header-inner {
-      max-width: 960px;
+    :disabled, [aria-disabled="true"] {
+      cursor: not-allowed;
+      opacity: 0.58;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .skip-link {
+      position: absolute;
+      top: -48px;
+      left: 16px;
+      background: var(--ink);
+      color: var(--surface);
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-weight: 600;
+      text-decoration: none;
+      z-index: 100;
+    }
+    .skip-link:focus { top: 12px; }
+
+    .mono { font-family: var(--font-mono); }
+    .col-id { white-space: nowrap; font-family: var(--font-mono); }
+
+    .site-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .header-inner,
+    .summary-strip-inner,
+    .main-wrap,
+    .site-footer {
+      max-width: 1120px;
       margin: 0 auto;
+      padding-left: 24px;
+      padding-right: 24px;
+    }
+
+    .header-inner {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
+      gap: 16px;
+      padding-top: 18px;
+      padding-bottom: 16px;
     }
-    .brand h1 { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; }
-    .brand p { font-size: 0.85rem; color: var(--muted); }
-    .header-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .pill {
+
+    .brand h1 {
+      font-size: clamp(1.2rem, 1.8vw, 1.5rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .brand p {
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .btn {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 5px 11px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--surface-muted);
-    }
-    .pill.live { background: var(--emerald-soft); color: var(--emerald); border-color: var(--emerald); }
-    .pill.demo { background: var(--blue-soft); color: var(--blue); border-color: var(--blue); }
-    .btn {
-      cursor: pointer;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-      color: var(--text);
+      justify-content: center;
+      min-height: 38px;
       padding: 8px 14px;
-      font-size: 0.85rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-control);
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 0.86rem;
       font-weight: 600;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
     }
-    .btn:hover { opacity: 0.9; }
-    .btn-primary { background: #2563eb; color: #fff; border-color: #2563eb; }
-    .btn-success { background: #059669; color: #fff; border-color: #059669; }
-    .btn-danger { background: #dc2626; color: #fff; border-color: #dc2626; }
-    .container { max-width: 960px; margin: 0 auto; padding: 24px; }
-    .tabs {
+    .btn:hover:not(:disabled) { background: var(--surface-inset); }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+
+    .btn-accent {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+    .btn-accent:hover:not(:disabled) { filter: brightness(0.92); background: var(--accent); }
+
+    .btn-approve {
+      background: var(--status-approved-bg);
+      color: var(--status-approved-fg);
+      border-color: var(--status-approved-fg);
+    }
+    .btn-reject {
+      background: var(--status-rejected-bg);
+      color: var(--status-rejected-fg);
+      border-color: var(--status-rejected-fg);
+    }
+
+    .summary-strip {
+      background: var(--surface-inset);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .summary-strip-inner {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      padding-top: 10px;
+      padding-bottom: 10px;
+    }
+
+    .strip-item {
       display: flex;
-      gap: 8px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 20px;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
     }
-    .tab {
-      background: none;
-      border: none;
+    .strip-label {
+      font-size: 0.74rem;
+      font-weight: 600;
       color: var(--muted);
-      font-size: 0.92rem;
-      font-weight: 700;
-      padding: 10px 16px;
-      cursor: pointer;
-      border-bottom: 2px solid transparent;
     }
-    .tab.active { color: var(--blue); border-bottom-color: var(--blue); }
-    .panel { display: none; }
-    .panel.active { display: block; }
+    .strip-value {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+
+    .nav-bar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .tabs-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 12px 16px;
+      min-height: 44px;
+      white-space: nowrap;
+    }
+    .tab-btn:hover { color: var(--ink); }
+    .tab-btn[aria-selected="true"] {
+      color: var(--accent-text);
+      border-bottom-color: var(--accent);
+    }
+
+    .main-wrap {
+      padding-top: 24px;
+      padding-bottom: 36px;
+    }
+
+    .panel[hidden] { display: none; }
+
+    .search-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+      gap: 20px;
+      align-items: start;
+    }
+
     .card {
       background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
       padding: 20px;
-      margin-bottom: 16px;
     }
-    label { display: block; font-size: 0.82rem; font-weight: 700; margin-bottom: 6px; }
-    input, textarea, select {
+
+    .rail-card {
+      border-left-width: 3px;
+    }
+    .rail-APPROVED { border-left-color: var(--status-approved-fg); }
+    .rail-IN_REVIEW { border-left-color: var(--status-review-fg); }
+    .rail-DRAFT { border-left-color: var(--status-draft-fg); }
+    .rail-REJECTED { border-left-color: var(--status-rejected-fg); }
+
+    .section-title {
+      font-size: 1.04rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    label {
+      display: block;
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: var(--ink);
+    }
+
+    input,
+    textarea,
+    select {
       width: 100%;
       padding: 10px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
+      border-radius: 6px;
+      border: 1px solid var(--border-control);
       background: var(--bg);
-      color: var(--text);
-      font: inherit;
+      color: var(--ink);
+      font-family: inherit;
       font-size: 0.92rem;
     }
-    .search-row { display: flex; gap: 10px; margin-bottom: 12px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip {
+
+    textarea { resize: vertical; }
+
+    .preset-group {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .preset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .preset-btn {
+      width: 100%;
+      text-align: left;
+      justify-content: flex-start;
+      padding: 8px 12px;
+      min-height: 40px;
+      font-weight: 500;
+      font-size: 0.84rem;
+      background: var(--bg);
+    }
+
+    .preset-btn.preset-negative {
+      border-style: dashed;
+      color: var(--status-review-fg);
+      border-color: var(--status-review-fg);
+    }
+
+    .status-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 500;
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+    }
+    .tag-APPROVED { background: var(--status-approved-bg); color: var(--status-approved-fg); }
+    .tag-IN_REVIEW { background: var(--status-review-bg); color: var(--status-review-fg); }
+    .tag-DRAFT { background: var(--status-draft-bg); color: var(--status-draft-fg); }
+    .tag-REJECTED { background: var(--status-rejected-bg); color: var(--status-rejected-fg); }
+
+    .result-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .block-heading {
+      font-size: 0.84rem;
+      font-weight: 700;
+      margin-top: 14px;
+      margin-bottom: 6px;
+    }
+
+    .bullets,
+    .steps {
+      margin-left: 20px;
+      font-size: 0.92rem;
+    }
+    .bullets li,
+    .steps li {
+      margin-bottom: 5px;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin-top: 10px;
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+      text-align: left;
+    }
+    th, td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-inset);
+      font-weight: 600;
+      color: var(--muted);
+    }
+    tr:last-child td { border-bottom: none; }
+
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .filter-btn[aria-pressed="true"] {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+
+    .ledger-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .audit-details {
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 0.84rem;
+    }
+    .audit-details summary {
+      font-weight: 600;
+      color: var(--muted);
+      padding: 4px 0;
+    }
+    .audit-list {
+      list-style: none;
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .audit-diff {
+      margin-top: 4px;
+      padding: 6px 10px;
+      border-radius: 4px;
+      background: var(--surface-inset);
+      font-family: var(--font-mono);
       font-size: 0.78rem;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: var(--surface-muted);
-      border: 1px solid var(--border);
-      color: var(--text);
-      cursor: pointer;
+      overflow-wrap: anywhere;
     }
-    .status-badge {
-      font-size: 0.72rem;
-      font-weight: 800;
-      padding: 3px 9px;
-      border-radius: 999px;
-      text-transform: uppercase;
+
+    .form-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
     }
-    .status-APPROVED { background: var(--emerald-soft); color: var(--emerald); }
-    .status-IN_REVIEW { background: var(--amber-soft); color: var(--amber); }
-    .status-DRAFT { background: var(--blue-soft); color: var(--blue); }
-    .status-REJECTED { background: var(--red-soft); color: var(--red); }
-    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-    .steps-list { margin: 10px 0 0 18px; }
-    .steps-list li { margin-bottom: 4px; }
-    .muted { color: var(--muted); font-size: 0.86rem; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-    details { margin-top: 10px; font-size: 0.82rem; color: var(--muted); }
-    .notice { font-size: 0.78rem; color: var(--muted); text-align: center; margin-top: 24px; }
+
+    .form-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .kpi-number {
+      font-family: var(--font-mono);
+      font-size: 1.2rem;
+      font-weight: 500;
+      margin-top: 4px;
+      overflow-wrap: anywhere;
+    }
+
+    .banner {
+      padding: 12px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border-control);
+      background: var(--surface-inset);
+      font-size: 0.86rem;
+      margin-bottom: 14px;
+    }
+    .banner-warn {
+      border-color: var(--status-review-fg);
+      background: var(--status-review-bg);
+      color: var(--status-review-fg);
+    }
+    .banner-error {
+      border-color: var(--status-rejected-fg);
+      background: var(--status-rejected-bg);
+      color: var(--status-rejected-fg);
+    }
+    .banner-ok {
+      border-color: var(--status-approved-fg);
+      background: var(--status-approved-bg);
+      color: var(--status-approved-fg);
+    }
+
+    dialog {
+      margin: auto;
+      width: min(640px, calc(100vw - 24px));
+      max-height: calc(100dvh - 32px);
+      overflow-y: auto;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border-control);
+      border-radius: 8px;
+      padding: 20px;
+    }
+    dialog::backdrop {
+      background: rgba(17, 19, 21, 0.62);
+    }
+
+    .site-footer {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 16px;
+      padding-bottom: 28px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+
+    /* Tablet breakpoint keeps two-up cards balanced without cramping. */
+    @media (max-width: 960px) {
+      .search-grid {
+        grid-template-columns: 1fr;
+      }
+      .summary-strip-inner,
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    /* Phone breakpoint moves tab bar to fixed bottom navigation with safe padding. */
+    @media (max-width: 620px) {
+      .header-inner,
+      .summary-strip-inner,
+      .main-wrap,
+      .site-footer {
+        padding-left: 16px;
+        padding-right: 16px;
+      }
+      .form-grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .nav-bar {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        border-top: 1px solid var(--border-control);
+        border-bottom: none;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        z-index: 40;
+      }
+      .tabs-inner {
+        padding: 4px 8px;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .tab-btn {
+        font-size: 0.78rem;
+        padding: 8px 4px;
+        min-height: 44px;
+        border-bottom: none;
+        border-top: 2px solid transparent;
+        white-space: normal;
+        line-height: 1.2;
+      }
+      .tab-btn[aria-selected="true"] {
+        border-top-color: var(--accent);
+        border-bottom-color: transparent;
+      }
+      .main-wrap {
+        padding-top: 16px;
+        padding-bottom: 24px;
+      }
+      .site-footer {
+        padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+      }
+      .btn {
+        min-height: 44px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition: none !important;
+        animation: none !important;
+      }
+    }
   </style>
 </head>
 <body>
-  <header class="header">
+  <a class="skip-link" href="#mainContent">Skip to main content</a>
+
+  <header class="site-header">
     <div class="header-inner">
       <div class="brand">
-        <h1>Gemini KEDB Starter</h1>
-        <p>Natural-language Known Error triage + multi-stage approval governance (Synthetic Demo Data)</p>
+        <h1>Gemini KEDB</h1>
+        <p>Search verified incident workarounds and review new entries before they go live</p>
       </div>
-      <div class="header-meta">
-        <span id="engineBadge" class="pill demo">Engine: checking...</span>
-        <span id="countsBadge" class="pill">Approved: --</span>
-        <button id="themeBtn" class="btn" type="button">Toggle Theme</button>
-      </div>
+      <button id="themeToggleBtn" class="btn" type="button" aria-pressed="false">Dark Theme</button>
     </div>
   </header>
 
-  <main class="container">
-    <nav class="tabs" aria-label="Workspace Sections">
-      <button class="tab active" data-tab="triage" type="button">1. AI Triage Search</button>
-      <button class="tab" data-tab="governance" type="button">2. Governance Queue</button>
-      <button class="tab" data-tab="create" type="button">3. Submit Draft</button>
-    </nav>
-
-    <!-- TAB 1: TRIAGE SEARCH -->
-    <section id="panel-triage" class="panel active">
-      <div class="card">
-        <label for="queryInput">Incident Symptoms / Error Logs</label>
-        <div class="search-row">
-          <input id="queryInput" type="text" placeholder="e.g. ledger-sync-worker seeing HTTP 503 connection pool exhausted" />
-          <button id="searchBtn" class="btn btn-primary" type="button">Search KEDB</button>
-        </div>
-        <div class="chips" aria-label="Sample incident queries">
-          <button class="chip" type="button" data-query="ledger-sync-worker HTTP 503 connection pool exhausted">DB connection pool exhausted</button>
-          <button class="chip" type="button" data-query="payflow-gateway intermittent 502 upstream prematurely closed connection">Gateway 502 keep-alive race</button>
-          <button class="chip" type="button" data-query="401 Unauthorized unknown kid after IdP rotation">OAuth JWKS unknown kid</button>
-          <button class="chip" type="button" data-query="802.1X EAP-TLS handshake timeout on campus AP">RADIUS wireless VLAN timeout</button>
-        </div>
+  <section class="summary-strip" aria-label="Knowledge Base Summary">
+    <div class="summary-strip-inner">
+      <div class="strip-item">
+        <span class="strip-label">Approved Records</span>
+        <span id="stripApproved" class="strip-value">--</span>
       </div>
-      <div id="triageResult"></div>
-    </section>
-
-    <!-- TAB 2: GOVERNANCE QUEUE -->
-    <section id="panel-governance" class="panel">
-      <div class="filter-bar">
-        <button class="btn filter-btn" data-status="" type="button">All</button>
-        <button class="btn filter-btn" data-status="IN_REVIEW" type="button">In Review</button>
-        <button class="btn filter-btn" data-status="DRAFT" type="button">Draft</button>
-        <button class="btn filter-btn" data-status="APPROVED" type="button">Approved</button>
-        <button class="btn filter-btn" data-status="REJECTED" type="button">Rejected</button>
+      <div class="strip-item">
+        <span class="strip-label">Waiting for Review</span>
+        <span id="stripReview" class="strip-value">--</span>
       </div>
-      <div id="recordsList"></div>
-    </section>
+      <div class="strip-item">
+        <span class="strip-label">Drafts</span>
+        <span id="stripDraft" class="strip-value">--</span>
+      </div>
+      <div class="strip-item">
+        <span class="strip-label">Searches Run</span>
+        <span id="stripSearches" class="strip-value">0</span>
+      </div>
+    </div>
+  </section>
 
-    <!-- TAB 3: CREATE DRAFT -->
-    <section id="panel-create" class="panel">
-      <div class="card">
-        <h2 style="font-size: 1.05rem; margin-bottom: 12px;">Submit New Known Error Draft</h2>
-        <p class="muted" style="margin-bottom: 14px;">New entries always enter <strong>DRAFT</strong> state and cannot appear in live triage until reviewed and approved.</p>
-        <form id="createForm" style="display: grid; gap: 12px;">
-          <div class="grid-2">
-            <div><label for="fTitle">Title</label><input id="fTitle" required placeholder="e.g. Redis connection timeout during burst" /></div>
-            <div><label for="fService">Service</label><input id="fService" required placeholder="e.g. auth-token-broker" /></div>
+  <nav class="nav-bar" aria-label="Portal Sections">
+    <div class="tabs-inner" role="tablist">
+      <button id="tab-search" class="tab-btn" role="tab" type="button" aria-selected="true" aria-controls="panel-search" data-tab="search">Search KEDB</button>
+      <button id="tab-governance" class="tab-btn" role="tab" type="button" aria-selected="false" aria-controls="panel-governance" data-tab="governance">Review &amp; Approvals</button>
+      <button id="tab-create" class="tab-btn" role="tab" type="button" aria-selected="false" aria-controls="panel-create" data-tab="create">Add New Entry</button>
+      <button id="tab-system" class="tab-btn" role="tab" type="button" aria-selected="false" aria-controls="panel-system" data-tab="system">System &amp; Stats</button>
+    </div>
+  </nav>
+
+  <main id="mainContent" class="main-wrap" tabindex="-1">
+    <section id="panel-search" class="panel" role="tabpanel" aria-labelledby="tab-search">
+      <div class="search-grid">
+        <div class="card">
+          <h2 class="section-title">Search Incident Workarounds</h2>
+          <p class="muted" style="margin-bottom: 12px;">Searches only include <span class="mono">APPROVED</span> records. Draft, in-review, and rejected entries stay hidden.</p>
+          <label for="queryInput">Incident Symptoms or Error Message</label>
+          <textarea id="queryInput" rows="4" placeholder="Paste HTTP codes, error text, or affected service details"></textarea>
+          <div class="action-row">
+            <button id="searchBtn" class="btn btn-accent" type="button">Search Known Errors</button>
+            <button id="clearQueryBtn" class="btn" type="button">Clear</button>
           </div>
-          <div class="grid-2">
+
+          <div class="preset-group">
+            <span class="strip-label">Try a Sample Incident</span>
+            <div class="preset-list">
+              <button class="btn preset-btn" type="button" data-query="ledger-sync-worker seeing HTTP 503 SQLAlchemy QueuePool limit exceeded timeout">KE-001: Database pool full (HTTP 503)</button>
+              <button class="btn preset-btn" type="button" data-query="payflow-gateway intermittent 502 upstream prematurely closed connection keep-alive">KE-006: Gateway 502 connection timeout</button>
+              <button class="btn preset-btn" type="button" data-query="401 Unauthorized unknown kid after IdP rotation mobile token">KE-003: Login token rejected after key rotation (401)</button>
+              <button class="btn preset-btn" type="button" data-query="802.1X EAP-TLS handshake timeout on campus AP RADIUS VLAN">KE-004: Wireless VLAN login timeout</button>
+              <button class="btn preset-btn preset-negative" type="button" data-query="Distributed mutex lock contention at 00:00 UTC vs 08:00 MYT batch job">Test Approval Gate: Search Draft KE-008 (Should Not Match)</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="searchOutput" aria-live="polite">
+          <div class="card">
+            <h2 class="section-title">Ready to Search</h2>
+            <p class="muted">Describe the incident symptoms on the left or pick a sample incident to see matching known errors, root cause, and step-by-step fixes.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-governance" class="panel" role="tabpanel" aria-labelledby="tab-governance" hidden>
+      <div id="govFeedback" aria-live="polite"></div>
+      <div class="filter-row" role="group" aria-label="Filter known errors by approval status">
+        <button class="btn filter-btn" type="button" data-status="" aria-pressed="true">All Records</button>
+        <button class="btn filter-btn" type="button" data-status="IN_REVIEW" aria-pressed="false">Waiting for Review</button>
+        <button class="btn filter-btn" type="button" data-status="DRAFT" aria-pressed="false">Draft</button>
+        <button class="btn filter-btn" type="button" data-status="APPROVED" aria-pressed="false">Approved</button>
+        <button class="btn filter-btn" type="button" data-status="REJECTED" aria-pressed="false">Rejected</button>
+      </div>
+      <div id="recordsList" class="ledger-stack">
+        <div class="card muted">Loading known error records...</div>
+      </div>
+    </section>
+
+    <section id="panel-create" class="panel" role="tabpanel" aria-labelledby="tab-create" hidden>
+      <div class="card" style="margin-bottom: 16px;">
+        <h2 class="section-title">Clean Messy Incident Notes (Auto-Fill Form)</h2>
+        <p class="muted" style="margin-bottom: 12px;">Paste raw chat threads, email dumps, or alert logs. Sensitive IPs, emails, and tokens are masked automatically before filling the form below.</p>
+        <div id="extractFeedback" aria-live="polite"></div>
+        <div class="form-stack">
+          <div class="form-grid-2">
+            <div>
+              <label for="extractModelSelect">Cleaner Model</label>
+              <select id="extractModelSelect">
+                <option value="offline-rule-cleaner">Offline Rule Cleaner (Zero Cost)</option>
+              </select>
+            </div>
+            <div>
+              <span class="strip-label" style="display:block;margin-bottom:6px;">Sample Messy Dumps (with IP, Email &amp; Token Masking)</span>
+              <div class="action-row" style="margin-top:0;">
+                <button class="btn raw-sample-btn" type="button" data-sample="chat">Sample 1: Chat Thread</button>
+                <button class="btn raw-sample-btn" type="button" data-sample="email">Sample 2: Email Dump</button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label for="rawNotesInput">Raw Incident Notes, Chat Thread, or Email Dump</label>
+            <textarea id="rawNotesInput" rows="4" placeholder="Paste messy chat logs, alert lines, root cause notes, and numbered fix steps"></textarea>
+          </div>
+          <div class="action-row" style="margin-top:0;">
+            <button id="extractBtn" class="btn btn-accent" type="button">Clean &amp; Fill Form</button>
+            <button id="clearRawBtn" class="btn" type="button">Clear Notes</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="section-title">Add New Known Error Entry</h2>
+        <p class="muted" style="margin-bottom: 16px;">New entries start as <span class="mono">DRAFT</span> and must be reviewed and approved before appearing in search results.</p>
+        <div id="createFeedback" aria-live="polite"></div>
+        <form id="createForm" class="form-stack">
+          <div class="form-grid-2">
+            <div>
+              <label for="fTitle">Title</label>
+              <input id="fTitle" required minlength="3" maxlength="160" placeholder="Short description of the issue" />
+            </div>
+            <div>
+              <label for="fService">Affected Service</label>
+              <input id="fService" required minlength="2" maxlength="80" placeholder="Service name, e.g. ledger-sync-worker" />
+            </div>
+          </div>
+          <div class="form-grid-2">
             <div>
               <label for="fSeverity">Severity</label>
               <select id="fSeverity">
@@ -231,188 +743,721 @@
                 <option value="SEV-4">SEV-4</option>
               </select>
             </div>
-            <div><label for="fAuthor">Submitted By</label><input id="fAuthor" required value="sre-oncall" /></div>
+            <div>
+              <label for="fAuthor">Submitted By</label>
+              <input id="fAuthor" required minlength="2" maxlength="80" value="support-engineer" />
+            </div>
           </div>
-          <div><label for="fSymptoms">Symptoms (one per line)</label><textarea id="fSymptoms" rows="2" required placeholder="ConnectionResetError on token cache lookup"></textarea></div>
-          <div><label for="fRootCause">Root Cause</label><textarea id="fRootCause" rows="2" required placeholder="Client socket pool lacked idle health probes."></textarea></div>
-          <div><label for="fWorkaround">Workaround Steps (one per line)</label><textarea id="fWorkaround" rows="2" required placeholder="Restart auth-token-broker pods to clear stale sockets."></textarea></div>
-          <div><button class="btn btn-primary" type="submit">Create Draft Record</button></div>
+          <div>
+            <label for="fSymptoms">Symptoms (one per line)</label>
+            <textarea id="fSymptoms" rows="3" required placeholder="Error codes, alert messages, or user-facing symptoms"></textarea>
+          </div>
+          <div>
+            <label for="fRootCause">Root Cause</label>
+            <textarea id="fRootCause" rows="2" required minlength="5" placeholder="What caused this issue"></textarea>
+          </div>
+          <div>
+            <label for="fWorkaround">Recommended Steps (one per line)</label>
+            <textarea id="fWorkaround" rows="3" required placeholder="Clear steps to resolve or mitigate the issue"></textarea>
+          </div>
+          <div>
+            <label for="fPermanentFix">Permanent Fix (optional)</label>
+            <input id="fPermanentFix" placeholder="Long-term fix or preventive action" />
+          </div>
+          <div class="action-row">
+            <button id="createSubmitBtn" class="btn btn-accent" type="submit">Save Draft</button>
+          </div>
         </form>
-        <div id="createFeedback" class="muted" style="margin-top: 10px;"></div>
       </div>
     </section>
 
-    <p class="notice">100% synthetic cloud/fintech incident scenarios — built to demonstrate Gemini structured triage &amp; HITL governance cleanly without disclosing proprietary data.</p>
+    <section id="panel-system" class="panel" role="tabpanel" aria-labelledby="tab-system" hidden>
+      <div id="systemInfoContent">
+        <div class="card muted" style="margin-bottom: 16px;">Loading backend details...</div>
+      </div>
+      <div id="metricsContent" aria-live="polite">
+        <div class="card muted">Loading search stats...</div>
+      </div>
+    </section>
   </main>
 
-  <script>
-    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    let activeFilter = '';
+  <footer class="site-footer">
+    Sample incident records only. Changes are saved locally and verified entries go live only after approval.
+  </footer>
 
-    async function refreshHealth() {
-      const res = await fetch('/health');
-      const data = await res.json();
-      const badge = document.getElementById('engineBadge');
-      const counts = document.getElementById('countsBadge');
-      const isLive = data.engine !== 'offline-keyword-demo';
-      badge.className = 'pill ' + (isLive ? 'live' : 'demo');
-      badge.textContent = (isLive ? 'Live Gemini: ' : 'Demo Mode: ') + data.engine;
-      counts.textContent = `Approved for Search: ${data.approved_count} / ${data.total_count}`;
+  <dialog id="editDialog" aria-labelledby="editDialogTitle">
+    <h2 id="editDialogTitle" class="section-title">Edit Known Error Record</h2>
+    <div id="editApprovedWarn" class="banner banner-warn" hidden>
+      Saving changes to an APPROVED record moves it back to IN_REVIEW until approved again.
+    </div>
+    <div id="editError" class="banner banner-error" hidden></div>
+    <form id="editForm" class="form-stack" style="margin-top: 12px;">
+      <input id="eId" type="hidden" />
+      <div class="form-grid-2">
+        <div>
+          <label for="eTitle">Title</label>
+          <input id="eTitle" required minlength="3" maxlength="160" />
+        </div>
+        <div>
+          <label for="eService">Service</label>
+          <input id="eService" required minlength="2" maxlength="80" />
+        </div>
+      </div>
+      <div class="form-grid-2">
+        <div>
+          <label for="eSeverity">Severity</label>
+          <select id="eSeverity">
+            <option value="SEV-1">SEV-1</option>
+            <option value="SEV-2">SEV-2</option>
+            <option value="SEV-3">SEV-3</option>
+            <option value="SEV-4">SEV-4</option>
+          </select>
+        </div>
+        <div>
+          <label for="eActor">Your Name</label>
+          <input id="eActor" required minlength="2" maxlength="80" value="platform-reviewer" />
+        </div>
+      </div>
+      <div>
+        <label for="eSymptoms">Symptoms (one per line)</label>
+        <textarea id="eSymptoms" rows="3" required></textarea>
+      </div>
+      <div>
+        <label for="eRootCause">Root Cause</label>
+        <textarea id="eRootCause" rows="2" required minlength="5"></textarea>
+      </div>
+      <div>
+        <label for="eWorkaround">Recommended Steps (one per line)</label>
+        <textarea id="eWorkaround" rows="3" required></textarea>
+      </div>
+      <div>
+        <label for="ePermanentFix">Permanent Fix (optional)</label>
+        <input id="ePermanentFix" />
+      </div>
+      <div>
+        <label for="eNote">Reason for Change</label>
+        <input id="eNote" maxlength="300" placeholder="Short note explaining what was updated" />
+      </div>
+      <div class="action-row" style="justify-content: flex-end;">
+        <button id="editCancelBtn" class="btn" type="button">Cancel</button>
+        <button id="editSaveBtn" class="btn btn-accent" type="submit">Save Changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="rejectDialog" aria-labelledby="rejectDialogTitle">
+    <h2 id="rejectDialogTitle" class="section-title">Reject Proposed Entry</h2>
+    <p id="rejectTargetMeta" class="muted" style="margin-bottom: 12px;"></p>
+    <div id="rejectError" class="banner banner-error" hidden></div>
+    <form id="rejectForm" class="form-stack">
+      <input id="rId" type="hidden" />
+      <div>
+        <label for="rActor">Reviewer Name</label>
+        <input id="rActor" required minlength="2" maxlength="80" value="problem-manager" />
+      </div>
+      <div>
+        <label for="rReason">Rejection Reason</label>
+        <textarea id="rReason" rows="3" required minlength="3" maxlength="300" placeholder="Explain what needs to be fixed or verified"></textarea>
+      </div>
+      <div class="action-row" style="justify-content: flex-end;">
+        <button id="rejectCancelBtn" class="btn" type="button">Cancel</button>
+        <button id="rejectConfirmBtn" class="btn btn-reject" type="submit">Confirm Rejection</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+
+    const state = {
+      activeTab: 'search',
+      statusFilter: '',
+      recordsCache: new Map(),
+    };
+
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      const btn = document.getElementById('themeToggleBtn');
+      btn.setAttribute('aria-pressed', String(dark));
+      btn.textContent = dark ? 'Light Theme' : 'Dark Theme';
+      try { localStorage.setItem('kedb-theme', dark ? 'dark' : 'light'); } catch {}
     }
 
-    async function runSearch(queryText) {
-      const box = document.getElementById('triageResult');
-      const q = (queryText ?? document.getElementById('queryInput').value).trim();
-      if (!q) {
-        box.innerHTML = '<div class="card">Please enter incident symptoms to search.</div>';
-        return;
-      }
-      box.innerHTML = '<div class="card muted">Searching approved Known Error Database...</div>';
-      const res = await fetch('/api/triage/search', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: q })
+    (function initTheme() {
+      let saved = null;
+      try { saved = localStorage.getItem('kedb-theme'); } catch {}
+      applyTheme(saved === 'dark');
+    })();
+
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      applyTheme(!document.documentElement.classList.contains('dark'));
+    });
+
+    const RAW_SAMPLES = {
+      chat: "[14:02] ops-lead (oncall-ops@example.com): P1 outage on redis-session-cache!\nNode 10.42.8.15 throwing HTTP 503 and ConnectionResetError during login spike.\nRoot cause: Idle client pool connections dropped after firewall timeout without keepalive.\nWorkaround:\n1. Flush stale idle pools on redis-session-cache pods.\n2. Enable TCP keepalive=60s in config and verify HTTP 503 drops to 0.\nPermanent fix: Roll out Redis client v5 with automatic socket health checks.",
+      email: "Subject: High alerts on payment-webhook-relay\nReported by: payments-noc@example.com (Authorization: Bearer demo_secret_token_9988)\nSymptoms: HTTP 504 Gateway Timeout calling outbound partner callback endpoints.\nCause: Outbound TLS connection pool limit exceeded under batch retry burst.\nFix:\n1. Increase webhook worker concurrency pool size from 8 to 32.\n2. Replay queued webhook deliveries and confirm 200 OK baseline."
+    };
+
+    function populateExtractModels(h) {
+      const sel = document.getElementById('extractModelSelect');
+      const current = sel.value || 'offline-rule-cleaner';
+      const labels = {
+        'gemini-3.5-flash-lite': 'gemini-3.5-flash-lite (Lowest Cost Gemini)',
+        'gemma-4-26b-a4b-it': 'gemma-4-26b-a4b-it (Gemma 4 Open MoE)',
+        'gemini-4-hydrogen': 'gemini-4-hydrogen (Balanced Gemini)'
+      };
+      const options = ['<option value="offline-rule-cleaner">Offline Rule Cleaner (Zero Cost)</option>'];
+      (h.supported_extract_models || []).forEach((modelName) => {
+        const label = labels[modelName] || modelName;
+        if (h.live_ai_enabled) {
+          options.push(`<option value="${esc(modelName)}">${esc(label)}</option>`);
+        } else {
+          options.push(`<option value="${esc(modelName)}" disabled>${esc(label)} - Set GEMINI_API_KEY</option>`);
+        }
       });
-      const data = await res.json();
-      if (!res.ok) {
-        box.innerHTML = `<div class="card">Error: ${esc(data.detail || res.statusText)}</div>`;
-        return;
+      sel.innerHTML = options.join('');
+      if ([...sel.options].some((o) => o.value === current && !o.disabled)) {
+        sel.value = current;
+      } else if (h.live_ai_enabled && h.extractor && [...sel.options].some((o) => o.value === h.extractor && !o.disabled)) {
+        sel.value = h.extractor;
+      } else {
+        sel.value = 'offline-rule-cleaner';
       }
-      if (!data.matched) {
-        box.innerHTML = `
-          <div class="card">
-            <span class="status-badge status-IN_REVIEW">No Approved Match</span>
-            <h3 style="margin-top:8px;">Escalate for SME Triage</h3>
-            <p class="muted" style="margin-top:6px;">${esc(data.rationale)}</p>
-            <p class="muted" style="margin-top:8px;">Engine: <strong>${esc(data.engine)}</strong></p>
-          </div>`;
-        return;
-      }
-      box.innerHTML = `
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="status-badge status-APPROVED">Matched ${esc(data.matched_id)} · ${esc(data.service)}</span>
-            <span class="pill">Confidence: ${Math.round(data.confidence * 100)}% · Engine: ${esc(data.engine)}</span>
+    }
+
+    function renderSystemInfo(h) {
+      const modeText = h.engine === 'offline-bm25-demo' ? 'Offline Demo' : 'Live Gemini API';
+      document.getElementById('systemInfoContent').innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="strip-label">Search Engine</span>
+            <div class="kpi-number" style="font-size:1rem;">${esc(h.engine)} (${esc(modeText)})</div>
           </div>
-          <h3 style="margin-top:10px;font-size:1.1rem;">${esc(data.title)}</h3>
-          <p style="margin-top:8px;"><strong>Root Cause:</strong> ${esc(data.root_cause)}</p>
-          <p style="margin-top:10px;"><strong>Verified Workaround Steps:</strong></p>
-          <ol class="steps-list">${data.workaround_steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
-          <p class="muted" style="margin-top:10px;">Rationale: ${esc(data.rationale)}</p>
+          <div class="kpi-card">
+            <span class="strip-label">Draft Cleaner</span>
+            <div class="kpi-number" style="font-size:1rem;">${esc(h.extractor || 'offline-rule-cleaner')}</div>
+          </div>
+          <div class="kpi-card">
+            <span class="strip-label">Database Storage</span>
+            <div class="kpi-number" style="font-size:1rem;">${esc(String(h.storage).toUpperCase())}</div>
+          </div>
+          <div class="kpi-card">
+            <span class="strip-label">Record Breakdown</span>
+            <div class="kpi-number" style="font-size:0.9rem;">${h.approved_count} Approved · ${h.in_review_count} Review · ${h.draft_count} Draft · ${h.rejected_count} Rejected</div>
+          </div>
         </div>`;
     }
 
-    async function loadRecords(statusFilter = activeFilter) {
-      activeFilter = statusFilter;
-      const url = statusFilter ? `/api/known-errors?status=${encodeURIComponent(statusFilter)}` : '/api/known-errors';
-      const res = await fetch(url);
-      const records = await res.json();
-      const list = document.getElementById('recordsList');
-      if (!records.length) {
-        list.innerHTML = '<div class="card muted">No known-error records in this state.</div>';
+    async function refreshStatus() {
+      const [healthRes, metricsRes] = await Promise.all([
+        fetch('/health'),
+        fetch('/api/metrics'),
+      ]);
+      if (healthRes.ok) {
+        const h = await healthRes.json();
+        document.getElementById('stripApproved').textContent = `${h.approved_count} / ${h.total_count}`;
+        document.getElementById('stripReview').textContent = String(h.in_review_count);
+        document.getElementById('stripDraft').textContent = String(h.draft_count);
+        populateExtractModels(h);
+        if (state.activeTab === 'system') {
+          renderSystemInfo(h);
+        }
+      }
+      if (metricsRes.ok) {
+        const m = await metricsRes.json();
+        document.getElementById('stripSearches').textContent = String(m.total_searches);
+        if (state.activeTab === 'system') {
+          renderMetricsPanel(m);
+        }
+      }
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.setAttribute('aria-selected', String(btn.dataset.tab === tabName));
+      });
+      document.querySelectorAll('.panel').forEach((panel) => {
+        panel.hidden = panel.id !== `panel-${tabName}`;
+      });
+      if (tabName === 'governance') loadRecords();
+      if (tabName === 'system') refreshStatus();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach((btn, idx, all) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      btn.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') { all[(idx + 1) % all.length].focus(); all[(idx + 1) % all.length].click(); }
+        if (e.key === 'ArrowLeft') { all[(idx - 1 + all.length) % all.length].focus(); all[(idx - 1 + all.length) % all.length].click(); }
+      });
+    });
+
+    async function runSearch(overrideQuery) {
+      const out = document.getElementById('searchOutput');
+      const input = document.getElementById('queryInput');
+      const q = (overrideQuery ?? input.value).trim();
+      if (!q) {
+        out.innerHTML = '<div class="card rail-card rail-IN_REVIEW"><h2 class="section-title">Query Needed</h2><p class="muted">Enter error details or symptoms on the left before searching.</p></div>';
         return;
       }
-      list.innerHTML = records.map((r) => `
-        <article class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <div>
-              <strong>${esc(r.id)}</strong> · <span class="muted">${esc(r.service)} (${esc(r.severity)})</span>
+      const btn = document.getElementById('searchBtn');
+      btn.disabled = true;
+      btn.textContent = 'Searching...';
+      out.innerHTML = '<div class="card"><h2 class="section-title">Searching Approved Records...</h2><p class="muted">Checking verified known errors for matching symptoms.</p></div>';
+
+      try {
+        const res = await fetch('/api/triage/search', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: q }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          out.innerHTML = `<div class="card rail-card rail-REJECTED"><h2 class="section-title">Search Failed</h2><p class="muted">${esc(data.detail || res.statusText)}</p></div>`;
+          return;
+        }
+        renderSearchResult(data);
+        await refreshStatus();
+      } catch (err) {
+        out.innerHTML = `<div class="card rail-card rail-REJECTED"><h2 class="section-title">Network Error</h2><p class="muted">${esc(err.message || 'Unable to reach search API')}</p></div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Search Known Errors';
+      }
+    }
+
+    function renderCandidatesTable(candidates) {
+      if (!candidates || !candidates.length) return '';
+      return `
+        <h3 class="block-heading">Other Close Matches</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Service</th>
+                <th>Match Score</th>
+                <th>Matched Keywords</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${candidates.map((c) => `
+                <tr>
+                  <td class="col-id">${esc(c.id)}</td>
+                  <td>${esc(c.service)}</td>
+                  <td class="mono">${Number(c.score).toFixed(2)}</td>
+                  <td class="mono">${esc((c.matched_terms || []).join(', '))}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    }
+
+    function renderSearchResult(data) {
+      const out = document.getElementById('searchOutput');
+      if (!data.matched) {
+        out.innerHTML = `
+          <div class="card rail-card rail-IN_REVIEW">
+            <div class="result-head">
+              <span class="status-tag tag-IN_REVIEW">NO VERIFIED MATCH</span>
             </div>
-            <span class="status-badge status-${esc(r.status)}">${esc(r.status)}</span>
+            <h2 class="section-title">Escalate to Support Team</h2>
+            <p class="muted">${esc(data.rationale)}</p>
+            <p class="muted" style="margin-top: 8px;">Draft, waiting-for-review, and rejected records never appear in live search results.</p>
+            ${renderCandidatesTable(data.candidates)}
+          </div>`;
+        return;
+      }
+
+      const citedHtml = (data.cited_symptoms && data.cited_symptoms.length)
+        ? `<h3 class="block-heading">Matching Symptoms</h3><ul class="bullets">${data.cited_symptoms.map((s) => `<li class="mono" style="font-size:0.84rem;">${esc(s)}</li>`).join('')}</ul>`
+        : '';
+
+      out.innerHTML = `
+        <div class="card rail-card rail-APPROVED">
+          <div class="result-head">
+            <span class="status-tag tag-APPROVED">MATCHED · ${esc(data.matched_id)}</span>
+            <span class="mono muted">Confidence ${Math.round(data.confidence * 100)}%</span>
           </div>
-          <h3 style="margin-top:6px;font-size:1rem;">${esc(r.title)}</h3>
-          <p class="muted" style="margin-top:4px;">${esc(r.root_cause)}</p>
-          ${r.rejection_reason ? `<p style="color:var(--red);font-size:0.84rem;margin-top:6px;"><strong>Rejection Note:</strong> ${esc(r.rejection_reason)}</p>` : ''}
-          <div class="actions">
-            ${(r.status === 'DRAFT' || r.status === 'REJECTED') ? `<button class="btn btn-primary" onclick="transition('${esc(r.id)}','submit')">Submit for Review</button>` : ''}
-            ${r.status === 'IN_REVIEW' ? `<button class="btn btn-success" onclick="transition('${esc(r.id)}','approve')">Approve into KEDB</button><button class="btn btn-danger" onclick="rejectRecord('${esc(r.id)}')">Reject</button>` : ''}
+          <h2 class="section-title">${esc(data.title)}</h2>
+          <p class="muted">Service: <span class="mono">${esc(data.service)}</span></p>
+          <h3 class="block-heading">Confirmed Root Cause</h3>
+          <p>${esc(data.root_cause)}</p>
+          ${citedHtml}
+          <h3 class="block-heading">Recommended Steps</h3>
+          <ol class="steps">${(data.workaround_steps || []).map((step) => `<li>${esc(step)}</li>`).join('')}</ol>
+          <p class="muted" style="margin-top: 12px;">Why this matched: ${esc(data.rationale)}</p>
+          ${renderCandidatesTable(data.candidates)}
+        </div>`;
+    }
+
+    document.getElementById('searchBtn').addEventListener('click', () => runSearch());
+    document.getElementById('clearQueryBtn').addEventListener('click', () => {
+      document.getElementById('queryInput').value = '';
+      document.getElementById('searchOutput').innerHTML = '<div class="card"><h2 class="section-title">Ready to Search</h2><p class="muted">Describe the incident symptoms on the left or pick a sample incident.</p></div>';
+      document.getElementById('queryInput').focus();
+    });
+    document.querySelectorAll('.preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('queryInput').value = btn.dataset.query;
+        runSearch(btn.dataset.query);
+      });
+    });
+
+    function formatDiffs(changes) {
+      const entries = Object.entries(changes || {});
+      if (!entries.length) return '';
+      return entries.map(([field, diff]) => {
+        const before = Array.isArray(diff.before) ? diff.before.join(' | ') : String(diff.before ?? 'none');
+        const after = Array.isArray(diff.after) ? diff.after.join(' | ') : String(diff.after ?? 'none');
+        return `<div class="audit-diff">${esc(field)}: "${esc(before)}" -> "${esc(after)}"</div>`;
+      }).join('');
+    }
+
+    async function loadRecords(statusFilter = state.statusFilter) {
+      state.statusFilter = statusFilter;
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.status === statusFilter));
+      });
+      const list = document.getElementById('recordsList');
+      const url = statusFilter ? `/api/known-errors?status=${encodeURIComponent(statusFilter)}` : '/api/known-errors';
+      const res = await fetch(url);
+      if (!res.ok) {
+        list.innerHTML = '<div class="card rail-card rail-REJECTED"><p>Failed to load known-error records.</p></div>';
+        return;
+      }
+      const records = await res.json();
+      if (!records.length) {
+        list.innerHTML = '<div class="card"><h3 class="section-title">No Matching Records</h3><p class="muted">No known errors currently sit in this state.</p></div>';
+        return;
+      }
+      records.forEach((r) => state.recordsCache.set(r.id, r));
+
+      list.innerHTML = records.map((r) => `
+        <article class="card rail-card rail-${esc(r.status)}">
+          <div class="result-head">
+            <div>
+              <span class="mono" style="font-weight:700;">${esc(r.id)}</span>
+              <span class="muted"> · ${esc(r.service)} (${esc(r.severity)})</span>
+            </div>
+            <span class="status-tag tag-${esc(r.status)}">${esc(r.status)}</span>
           </div>
-          <details>
-            <summary>Audit Trail (${r.audit_trail.length} events)</summary>
-            <ul style="margin:8px 0 0 18px;">
-              ${r.audit_trail.map((a) => `<li><strong>${esc(a.action)}</strong> by ${esc(a.actor)} (${esc(a.from_status || 'NEW')} → ${esc(a.to_status)}) ${a.note ? '— ' + esc(a.note) : ''}</li>`).join('')}
+          <h3 class="section-title">${esc(r.title)}</h3>
+          <p class="muted">${esc(r.root_cause)}</p>
+          ${r.permanent_fix ? `<p class="muted" style="margin-top:6px;"><strong>Permanent fix:</strong> ${esc(r.permanent_fix)}</p>` : ''}
+          ${r.rejection_reason ? `<div class="banner banner-error" style="margin-top:10px;margin-bottom:0;"><strong>Rejection note:</strong> ${esc(r.rejection_reason)}</div>` : ''}
+          <div class="action-row">
+            <button class="btn" type="button" data-action="edit" data-id="${esc(r.id)}">Edit Record</button>
+            ${(r.status === 'DRAFT' || r.status === 'REJECTED') ? `<button class="btn btn-accent" type="button" data-action="submit" data-id="${esc(r.id)}">Submit for Review</button>` : ''}
+            ${r.status === 'IN_REVIEW' ? `<button class="btn btn-approve" type="button" data-action="approve" data-id="${esc(r.id)}">Approve Entry</button><button class="btn btn-reject" type="button" data-action="reject" data-id="${esc(r.id)}">Reject with Note</button>` : ''}
+          </div>
+          <details class="audit-details">
+            <summary>Change History (${r.audit_trail.length} events)</summary>
+            <ul class="audit-list">
+              ${r.audit_trail.map((ev) => `
+                <li>
+                  <span class="mono"><strong>${esc(ev.action)}</strong> · ${esc(ev.actor)} · ${esc(ev.from_status || 'NEW')} -> ${esc(ev.to_status)}</span>
+                  ${ev.note ? `<div class="muted">Note: ${esc(ev.note)}</div>` : ''}
+                  ${formatDiffs(ev.changes)}
+                </li>
+              `).join('')}
             </ul>
           </details>
-        </article>`).join('');
+        </article>
+      `).join('');
     }
 
-    async function transition(id, action) {
-      await fetch(`/api/known-errors/${encodeURIComponent(id)}/${action}`, {
+    async function transitionRecord(id, action) {
+      const fb = document.getElementById('govFeedback');
+      const res = await fetch(`/api/known-errors/${encodeURIComponent(id)}/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actor: 'problem-manager' })
+        body: JSON.stringify({ actor: 'problem-manager' }),
       });
-      await Promise.all([refreshHealth(), loadRecords()]);
+      const out = await res.json();
+      if (!res.ok) {
+        fb.innerHTML = `<div class="banner banner-error">${esc(out.detail || res.statusText)}</div>`;
+        return;
+      }
+      fb.innerHTML = `<div class="banner banner-ok">Updated <span class="mono">${esc(out.id)}</span> to <span class="mono">${esc(out.status)}</span>.</div>`;
+      await Promise.all([refreshStatus(), loadRecords()]);
     }
-
-    async function rejectRecord(id) {
-      const reason = window.prompt('Enter rejection reason for the author:', 'Needs validation evidence');
-      if (!reason || !reason.trim()) return;
-      await fetch(`/api/known-errors/${encodeURIComponent(id)}/reject`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actor: 'problem-manager', reason: reason.trim() })
-      });
-      await Promise.all([refreshHealth(), loadRecords()]);
-    }
-
-    document.querySelectorAll('.tab').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
-        document.querySelectorAll('.panel').forEach((p) => p.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
-        if (btn.dataset.tab === 'governance') loadRecords();
-      });
-    });
-
-    document.querySelectorAll('.chip').forEach((chip) => {
-      chip.addEventListener('click', () => {
-        document.getElementById('queryInput').value = chip.dataset.query;
-        runSearch(chip.dataset.query);
-      });
-    });
 
     document.querySelectorAll('.filter-btn').forEach((btn) => {
       btn.addEventListener('click', () => loadRecords(btn.dataset.status));
     });
 
-    document.getElementById('searchBtn').addEventListener('click', () => runSearch());
-    document.getElementById('queryInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') runSearch();
+    document.getElementById('recordsList').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const { action, id } = btn.dataset;
+      if (action === 'submit' || action === 'approve') transitionRecord(id, action);
+      if (action === 'edit') openEditDialog(id);
+      if (action === 'reject') openRejectDialog(id);
     });
-    document.getElementById('themeBtn').addEventListener('click', () => {
-      document.documentElement.classList.toggle('dark');
+
+    const editDialog = document.getElementById('editDialog');
+    function openEditDialog(id) {
+      const rec = state.recordsCache.get(id);
+      if (!rec) return;
+      document.getElementById('editDialogTitle').textContent = `Edit ${rec.id}`;
+      document.getElementById('eId').value = rec.id;
+      document.getElementById('eTitle').value = rec.title;
+      document.getElementById('eService').value = rec.service;
+      document.getElementById('eSeverity').value = rec.severity;
+      document.getElementById('eSymptoms').value = (rec.symptoms || []).join('\n');
+      document.getElementById('eRootCause').value = rec.root_cause;
+      document.getElementById('eWorkaround').value = (rec.workaround_steps || []).join('\n');
+      document.getElementById('ePermanentFix').value = rec.permanent_fix || '';
+      document.getElementById('eNote').value = '';
+      document.getElementById('editApprovedWarn').hidden = rec.status !== 'APPROVED';
+      document.getElementById('editError').hidden = true;
+      editDialog.showModal();
+    }
+    document.getElementById('editCancelBtn').addEventListener('click', () => editDialog.close());
+
+    document.getElementById('editForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('editError');
+      errBox.hidden = true;
+      const saveBtn = document.getElementById('editSaveBtn');
+      saveBtn.disabled = true;
+      const splitLines = (v) => v.split('\n').map((s) => s.trim()).filter(Boolean);
+      const id = document.getElementById('eId').value;
+
+      try {
+        const res = await fetch(`/api/known-errors/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: document.getElementById('eTitle').value.trim(),
+            service: document.getElementById('eService').value.trim(),
+            severity: document.getElementById('eSeverity').value,
+            symptoms: splitLines(document.getElementById('eSymptoms').value),
+            root_cause: document.getElementById('eRootCause').value.trim(),
+            workaround_steps: splitLines(document.getElementById('eWorkaround').value),
+            permanent_fix: document.getElementById('ePermanentFix').value.trim() || null,
+            actor: document.getElementById('eActor').value.trim(),
+            note: document.getElementById('eNote').value.trim() || null,
+          }),
+        });
+        const out = await res.json();
+        if (!res.ok) {
+          errBox.textContent = out.detail || res.statusText;
+          errBox.hidden = false;
+          return;
+        }
+        editDialog.close();
+        document.getElementById('govFeedback').innerHTML = `<div class="banner banner-ok">Saved changes on <span class="mono">${esc(out.id)}</span> (status: <span class="mono">${esc(out.status)}</span>).</div>`;
+        await Promise.all([refreshStatus(), loadRecords()]);
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    const rejectDialog = document.getElementById('rejectDialog');
+    function openRejectDialog(id) {
+      const rec = state.recordsCache.get(id);
+      document.getElementById('rId').value = id;
+      document.getElementById('rejectTargetMeta').textContent = rec ? `${rec.id}: ${rec.title}` : id;
+      document.getElementById('rReason').value = '';
+      document.getElementById('rejectError').hidden = true;
+      rejectDialog.showModal();
+    }
+    document.getElementById('rejectCancelBtn').addEventListener('click', () => rejectDialog.close());
+
+    document.getElementById('rejectForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('rejectError');
+      errBox.hidden = true;
+      const id = document.getElementById('rId').value;
+      const btn = document.getElementById('rejectConfirmBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/known-errors/${encodeURIComponent(id)}/reject`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            actor: document.getElementById('rActor').value.trim(),
+            reason: document.getElementById('rReason').value.trim(),
+          }),
+        });
+        const out = await res.json();
+        if (!res.ok) {
+          errBox.textContent = out.detail || res.statusText;
+          errBox.hidden = false;
+          return;
+        }
+        rejectDialog.close();
+        document.getElementById('govFeedback').innerHTML = `<div class="banner banner-warn">Rejected <span class="mono">${esc(out.id)}</span> back to <span class="mono">REJECTED</span>.</div>`;
+        await Promise.all([refreshStatus(), loadRecords()]);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.querySelectorAll('.raw-sample-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById('rawNotesInput').value = RAW_SAMPLES[btn.dataset.sample] || '';
+        document.getElementById('extractFeedback').innerHTML = '';
+      });
+    });
+
+    document.getElementById('clearRawBtn').addEventListener('click', () => {
+      document.getElementById('rawNotesInput').value = '';
+      document.getElementById('extractFeedback').innerHTML = '';
+    });
+
+    document.getElementById('extractBtn').addEventListener('click', async () => {
+      const fb = document.getElementById('extractFeedback');
+      const raw = document.getElementById('rawNotesInput').value.trim();
+      if (raw.length < 10) {
+        fb.innerHTML = '<div class="banner banner-warn">Paste at least a short incident message before cleaning.</div>';
+        return;
+      }
+      const btn = document.getElementById('extractBtn');
+      btn.disabled = true;
+      btn.textContent = 'Cleaning...';
+      try {
+        const res = await fetch('/api/known-errors/extract', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            raw_notes: raw,
+            model: document.getElementById('extractModelSelect').value,
+          }),
+        });
+        const out = await res.json();
+        if (!res.ok) {
+          fb.innerHTML = `<div class="banner banner-error">${esc(out.detail || res.statusText)}</div>`;
+          return;
+        }
+        document.getElementById('fTitle').value = out.title || '';
+        document.getElementById('fService').value = out.service || '';
+        document.getElementById('fSeverity').value = out.severity || 'SEV-2';
+        document.getElementById('fSymptoms').value = (out.symptoms || []).join('\n');
+        document.getElementById('fRootCause').value = out.root_cause || '';
+        document.getElementById('fWorkaround').value = (out.workaround_steps || []).join('\n');
+        document.getElementById('fPermanentFix').value = out.permanent_fix || '';
+        const maskSummary = (out.redactions_applied && out.redactions_applied.length)
+          ? out.redactions_applied.join(', ')
+          : 'No sensitive IPs, emails, or secrets detected';
+        fb.innerHTML = `<div class="banner banner-ok">Cleaned with <span class="mono">${esc(out.extractor)}</span> (${esc(maskSummary)}). Review the filled fields below and save your draft.</div>`;
+        document.getElementById('fTitle').focus();
+      } catch (err) {
+        fb.innerHTML = `<div class="banner banner-error">${esc(err.message || 'Unable to clean notes')}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Clean & Fill Form';
+      }
     });
 
     document.getElementById('createForm').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const splitLines = (v) => v.split('\n').map((s) => s.trim()).filter(Boolean);
-      const res = await fetch('/api/known-errors', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: document.getElementById('fTitle').value.trim(),
-          service: document.getElementById('fService').value.trim(),
-          severity: document.getElementById('fSeverity').value,
-          submitted_by: document.getElementById('fAuthor').value.trim(),
-          symptoms: splitLines(document.getElementById('fSymptoms').value),
-          root_cause: document.getElementById('fRootCause').value.trim(),
-          workaround_steps: splitLines(document.getElementById('fWorkaround').value),
-        })
-      });
-      const out = await res.json();
       const fb = document.getElementById('createFeedback');
-      if (res.ok) {
-        fb.textContent = `Created ${out.id} in DRAFT status. Open Governance Queue to submit and approve it.`;
+      const btn = document.getElementById('createSubmitBtn');
+      btn.disabled = true;
+      const splitLines = (v) => v.split('\n').map((s) => s.trim()).filter(Boolean);
+      try {
+        const res = await fetch('/api/known-errors', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: document.getElementById('fTitle').value.trim(),
+            service: document.getElementById('fService').value.trim(),
+            severity: document.getElementById('fSeverity').value,
+            submitted_by: document.getElementById('fAuthor').value.trim(),
+            symptoms: splitLines(document.getElementById('fSymptoms').value),
+            root_cause: document.getElementById('fRootCause').value.trim(),
+            workaround_steps: splitLines(document.getElementById('fWorkaround').value),
+            permanent_fix: document.getElementById('fPermanentFix').value.trim() || null,
+          }),
+        });
+        const out = await res.json();
+        if (!res.ok) {
+          fb.innerHTML = `<div class="banner banner-error">${esc(out.detail || res.statusText)}</div>`;
+          return;
+        }
+        fb.innerHTML = `<div class="banner banner-ok">Saved <span class="mono">${esc(out.id)}</span> as <span class="mono">DRAFT</span>. Open Review &amp; Approvals to submit and approve it.</div>`;
         e.target.reset();
-        await refreshHealth();
-      } else {
-        fb.textContent = `Error: ${out.detail || res.statusText}`;
+        await refreshStatus();
+      } finally {
+        btn.disabled = false;
       }
     });
 
-    refreshHealth();
+    function renderMetricsPanel(m) {
+      const box = document.getElementById('metricsContent');
+      if (m.total_searches === 0) {
+        box.innerHTML = `
+          <div class="card">
+            <h2 class="section-title">No Searches Recorded Yet</h2>
+            <p class="muted">Run a query in Search KEDB to see search counts, match rate, and response speed here.</p>
+          </div>`;
+        return;
+      }
+      const engineRows = Object.entries(m.by_engine || {})
+        .map(([eng, cnt]) => `<span class="mono" style="margin-right:14px;">${esc(eng)}: ${cnt}</span>`)
+        .join('');
+
+      box.innerHTML = `
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="strip-label">Total Searches</span>
+            <div class="kpi-number">${m.total_searches}</div>
+          </div>
+          <div class="kpi-card">
+            <span class="strip-label">Match Rate</span>
+            <div class="kpi-number">${Math.round(m.match_rate * 100)}%</div>
+          </div>
+          <div class="kpi-card">
+            <span class="strip-label">Average Speed</span>
+            <div class="kpi-number">${m.avg_latency_ms.toFixed(2)} ms</div>
+          </div>
+          <div class="kpi-card">
+            <span class="strip-label">95% Under</span>
+            <div class="kpi-number">${m.p95_latency_ms.toFixed(2)} ms</div>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom: 16px;">
+          <h2 class="section-title">Engine Usage</h2>
+          <p style="margin-top: 6px;">${engineRows}</p>
+        </div>
+        <div class="card">
+          <h2 class="section-title">Recent Searches</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Query</th>
+                  <th>Result</th>
+                  <th>Matched ID</th>
+                  <th>Confidence</th>
+                  <th>Engine</th>
+                  <th>Speed</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${m.recent_runs.map((run) => `
+                  <tr>
+                    <td>${esc(run.query)}</td>
+                    <td><span class="status-tag ${run.matched ? 'tag-APPROVED' : 'tag-IN_REVIEW'}">${run.matched ? 'MATCHED' : 'NO MATCH'}</span></td>
+                    <td class="col-id">${esc(run.matched_id || '-')}</td>
+                    <td class="mono">${run.matched ? `${Math.round(run.confidence * 100)}%` : '-'}</td>
+                    <td class="mono">${esc(run.engine)}</td>
+                    <td class="mono">${Number(run.latency_ms).toFixed(2)} ms</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
+    refreshStatus();
   </script>
 </body>
 </html>

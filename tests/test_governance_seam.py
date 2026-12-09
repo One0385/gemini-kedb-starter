@@ -1,7 +1,7 @@
 import pytest
 
 from gemini_kedb.governance import GovernanceService, InvalidStateTransitionError
-from gemini_kedb.models import KnownErrorCreate, KnownErrorStatus
+from gemini_kedb.models import KnownErrorCreate, KnownErrorStatus, KnownErrorUpdate
 from gemini_kedb.store import InMemoryKnownErrorStore
 
 
@@ -86,3 +86,62 @@ def test_reject_excludes_record_and_allows_resubmission_for_review() -> None:
         note="Added verification command",
     )
     assert resubmitted.status == KnownErrorStatus.IN_REVIEW
+
+
+def test_edit_draft_records_field_diffs_without_changing_status() -> None:
+    service = GovernanceService(InMemoryKnownErrorStore())
+    created = service.create_draft(_make_draft_payload())
+
+    edited = service.edit_record(
+        created.id,
+        KnownErrorUpdate(
+            severity="SEV-1",
+            root_cause="Sentinel topology discovery was disabled in client config.",
+            actor="sre-lead",
+            note="Upgraded severity after burst reproduction",
+        ),
+    )
+
+    assert edited.status == KnownErrorStatus.DRAFT
+    assert edited.severity == "SEV-1"
+    last_event = edited.audit_trail[-1]
+    assert last_event.action == "EDIT"
+    assert last_event.from_status == KnownErrorStatus.DRAFT
+    assert last_event.to_status == KnownErrorStatus.DRAFT
+    assert last_event.changes["severity"].before == "SEV-2"
+    assert last_event.changes["severity"].after == "SEV-1"
+    assert "root_cause" in last_event.changes
+
+
+def test_edit_approved_record_demotes_it_to_in_review_and_clears_approver() -> None:
+    service = GovernanceService(InMemoryKnownErrorStore())
+    created = service.create_draft(_make_draft_payload())
+    service.submit_for_review(created.id, actor="sre-oncall")
+    service.approve(created.id, approver="problem-manager")
+    assert [r.id for r in service.list_approved()] == [created.id]
+
+    edited = service.edit_record(
+        created.id,
+        KnownErrorUpdate(
+            workaround_steps=["Flush DNS cache and restart auth-token-broker pods."],
+            actor="platform-engineer",
+        ),
+    )
+
+    assert edited.status == KnownErrorStatus.IN_REVIEW
+    assert edited.approver is None
+    assert service.list_approved() == []
+    assert edited.audit_trail[-1].from_status == KnownErrorStatus.APPROVED
+    assert edited.audit_trail[-1].to_status == KnownErrorStatus.IN_REVIEW
+    assert "workaround_steps" in edited.audit_trail[-1].changes
+
+
+def test_noop_edit_raises_value_error() -> None:
+    service = GovernanceService(InMemoryKnownErrorStore())
+    created = service.create_draft(_make_draft_payload())
+
+    with pytest.raises(ValueError):
+        service.edit_record(
+            created.id,
+            KnownErrorUpdate(severity="SEV-2", actor="sre-oncall"),
+        )

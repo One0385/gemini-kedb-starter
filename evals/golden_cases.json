@@ -1,0 +1,98 @@
+[
+  {
+    "id": "EVAL-01",
+    "category": "direct",
+    "query": "ledger-sync-worker seeing HTTP 503 SQLAlchemy QueuePool limit exceeded timeout",
+    "expected_matched": true,
+    "expected_id": "KE-001",
+    "expected_service": "cloud-sql-pool"
+  },
+  {
+    "id": "EVAL-02",
+    "category": "direct",
+    "query": "SSL_ERROR_BAD_CERT_DOMAIN on partner webhook callbacks TLS handshake failing",
+    "expected_matched": true,
+    "expected_id": "KE-002",
+    "expected_service": "ingress-tls-controller"
+  },
+  {
+    "id": "EVAL-03",
+    "category": "direct",
+    "query": "401 Unauthorized JWT signature verification failed unknown kid after IdP rotation",
+    "expected_matched": true,
+    "expected_id": "KE-003",
+    "expected_service": "auth-token-broker"
+  },
+  {
+    "id": "EVAL-04",
+    "category": "direct",
+    "query": "802.1X EAP-TLS handshake timeout RADIUS Access-Request fallback quarantine VLAN",
+    "expected_matched": true,
+    "expected_id": "KE-004",
+    "expected_service": "radius-edge-gateway"
+  },
+  {
+    "id": "EVAL-05",
+    "category": "direct",
+    "query": "Dead-letter subscription backlog exceeding 5000 messages ValidationError currency_minor_units",
+    "expected_matched": true,
+    "expected_id": "KE-005",
+    "expected_service": "ledger-sync-worker"
+  },
+  {
+    "id": "EVAL-06",
+    "category": "direct",
+    "query": "Spikes of HTTP 502 upstream prematurely closed connection on payflow-gateway",
+    "expected_matched": true,
+    "expected_id": "KE-006",
+    "expected_service": "payflow-gateway"
+  },
+  {
+    "id": "EVAL-07",
+    "category": "paraphrase",
+    "query": "morning batch reconciliation workers crashing with PgBouncer or Cloud SQL max connection slots exhausted",
+    "expected_matched": true,
+    "expected_id": "KE-001",
+    "expected_service": "cloud-sql-pool"
+  },
+  {
+    "id": "EVAL-08",
+    "category": "paraphrase",
+    "query": "mobile login tokens returning 401 errors right after key rotation because JWKS cache is stale",
+    "expected_matched": true,
+    "expected_id": "KE-003",
+    "expected_service": "auth-token-broker"
+  },
+  {
+    "id": "EVAL-09",
+    "category": "paraphrase",
+    "query": "gateway serving 502 bad gateway during quiet traffic because uvicorn idle keep-alive sockets closed early",
+    "expected_matched": true,
+    "expected_id": "KE-006",
+    "expected_service": "payflow-gateway"
+  },
+  {
+    "id": "EVAL-10",
+    "category": "unapproved-leak-in-review",
+    "query": "ErrImagePull 429 Too Many Requests cold start latency exceeding 45 seconds during autoscaling",
+    "expected_matched": false,
+    "expected_id": null,
+    "expected_service": null
+  },
+  {
+    "id": "EVAL-11",
+    "category": "unapproved-leak-draft",
+    "query": "Distributed mutex lock contention at 00:00 UTC vs 08:00 MYT batch job already active in another region",
+    "expected_matched": false,
+    "expected_id": null,
+    "expected_service": null
+  },
+  {
+    "id": "EVAL-12",
+    "category": "negative-unknown",
+    "query": "quantum flux capacitor thermal runaway on lunar telemetry antenna",
+    "expected_matched": false,
+    "expected_id": null,
+    "expected_service": null
+  }
+]

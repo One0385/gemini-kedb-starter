@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gemini-kedb-starter"
-version = "0.1.0"
+version = "0.2.0"
 description = "NDA-safe AIOps Known Error Database (KEDB) starter using Gemini Interactions API structured JSON and multi-stage approval governance."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -15,6 +15,12 @@ dependencies = [
     "uvicorn[standard]>=0.32.0",
     "pydantic>=2.10.0",
     "google-genai>=3.5.0",
+    "sqlalchemy>=2.0.36",
+]
+
+[project.optional-dependencies]
+postgres = [
+    "psycopg[binary]>=3.2.0",
 ]
 
 [dependency-groups]

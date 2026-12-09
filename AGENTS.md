@@ -4,13 +4,22 @@
 - Install/sync isolated env: `uv sync --dev --python 3.12`
 - Lint: `uv run ruff check src tests`
 - Test all seams: `uv run pytest -v`
+- Run golden retrieval evals: `uv run python -m gemini_kedb.eval_runner`
+- Validate Cloud Run IaC (Cloud Shell / CI): `terraform fmt -check -recursive infra/terraform` and `terraform -chdir=infra/terraform validate`
 - Run local Web UI & API: `uv run uvicorn gemini_kedb.api:app --reload --port 8080`
 
 ## Confirmed Boundary Seams (TDD Rules)
-1. **Approval Governance (`src/gemini_kedb/governance.py`):** Enforces `DRAFT -> IN_REVIEW -> APPROVED | REJECTED` with mandatory audit trail entries. Unapproved records must never enter triage search.
-2. **Triage Retrieval (`src/gemini_kedb/triage.py`):** Accepts `APPROVED` records only; uses `google-genai` Interactions API (`client.interactions.create`) with JSON Schema `response_format` and Pydantic validation (plus deterministic offline demo fallback when `GEMINI_API_KEY` is unset).
-3. **HTTP API & Web UI (`src/gemini_kedb/api.py`):** FastAPI routes built via `create_app(store=..., engine=...)`.
+1. **Persistent Store (`src/gemini_kedb/store.py`):** `KnownErrorStore` protocol implemented by `SQLKnownErrorStore` (SQLite default / PostgreSQL via `DATABASE_URL`) and `InMemoryKnownErrorStore`, storing KEDB records, field-level `AuditEntry` diffs, and `triage_runs` metrics.
+2. **Approval Governance (`src/gemini_kedb/governance.py`):** Enforces `DRAFT -> IN_REVIEW -> APPROVED | REJECTED` plus `edit_record()` field-diff logging and automatic `APPROVED -> IN_REVIEW` demotion on edit.
+3. **Hybrid Triage Retrieval (`src/gemini_kedb/triage.py`):** Accepts `APPROVED` records only; ranks candidates via `BM25Retriever`; supports `OfflineBM25TriageEngine` and `GeminiTriageEngine` (`client.interactions.create` + JSON Schema + citation ID guardrail).
+4. **Messy-Ticket Draft Cleaner (`src/gemini_kedb/extractor.py`):** Masks IPs, emails, and secrets prior to extraction; supports zero-cost `OfflineDraftExtractor` and low-cost `GeminiDraftExtractor` (`gemini-3.5-flash-lite` default, `gemma-4-26b-a4b-it`, `gemini-4-hydrogen`).
+5. **Golden Eval Harness (`src/gemini_kedb/eval_runner.py`):** Runs `evals/golden_cases.json` verifying Top-1 accuracy, Recall@3, zero unapproved/false-positive leaks, citation fidelity, and latency.
+6. **HTTP API & Web UI (`src/gemini_kedb/api.py`):** FastAPI routes built via `create_app(...)`, adding `PATCH /api/known-errors/{id}`, `POST /api/known-errors/extract`, and `GET /api/metrics`.
 
 ## Hard Constraints
-- Always use `google-genai >= 3.5.0` (`from google import genai`) and current models (`gemini-4-hydrogen`). Never use legacy `google-generativeai`, `generateContent`, or deprecated `gemini-1.5` / `gemini-2.0` / `gemini-2.5` models.
-- Keep `data/sample_incidents.json` and tests **100% synthetic**. Never add real employer URLs, internal logs, credentials, or proprietary metrics.
+- Always use `google-genai >= 3.5.0` (`from google import genai`) and current models (`gemini-4-hydrogen`, `gemini-3.5-flash-lite`, `gemma-4-26b-a4b-it`). Never use legacy `google-generativeai`, `generateContent`, or deprecated `gemini-1.5` / `gemini-2.0` / `gemini-2.5` models.
+- Keep `data/sample_incidents.json`, `evals/golden_cases.json`, Terraform defaults, and tests **100% synthetic**. Never add real employer URLs, internal logs, credentials, or proprietary metrics.
+- Enforce scale-to-zero and free-tier guardrails in Cloud Run IaC (`min_instance_count = 0`, `max_instance_count = 1`, `256Mi`, `us-central1`, Artifact Registry `keep_count = 1`).
+
+## Anti-Slop Filter
+- When editing the web UI (`DESIGN.md`, `src/gemini_kedb/static/`), user-facing copy, or code comments, apply the `antislop` plugin (`antislop`, `antislop-ui`, `antislop-human`, `antislop-layoutmobile`, `antislop-copywriting`, `antislop-code`). Skip antislop for pure backend, data, infra, or `pytest`-only work.

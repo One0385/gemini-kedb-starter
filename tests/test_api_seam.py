@@ -2,15 +2,15 @@ from fastapi.testclient import TestClient
 
 from gemini_kedb.api import create_app
 from gemini_kedb.store import InMemoryKnownErrorStore
-from gemini_kedb.triage import OfflineKeywordTriageEngine
+from gemini_kedb.triage import OfflineBM25TriageEngine
 
 
 def _test_client() -> TestClient:
-    app = create_app(store=InMemoryKnownErrorStore(), engine=OfflineKeywordTriageEngine())
+    app = create_app(store=InMemoryKnownErrorStore(), engine=OfflineBM25TriageEngine())
     return TestClient(app)
 
 
-def test_health_endpoint_reports_ok_counts_and_engine() -> None:
+def test_health_endpoint_reports_ok_counts_storage_and_engine() -> None:
     client = _test_client()
 
     resp = client.get("/health")
@@ -19,10 +19,17 @@ def test_health_endpoint_reports_ok_counts_and_engine() -> None:
     body = resp.json()
     assert body["status"] == "ok"
     assert body["approved_count"] == 0
-    assert body["engine"] == "offline-keyword-demo"
+    assert body["in_review_count"] == 0
+    assert body["draft_count"] == 0
+    assert body["rejected_count"] == 0
+    assert body["storage"] == "memory"
+    assert body["engine"] == "offline-bm25-demo"
+    assert body["extractor"] == "offline-rule-cleaner"
+    assert body["live_ai_enabled"] is False
+    assert "gemini-3.5-flash-lite" in body["supported_extract_models"]
 
 
-def test_approval_lifecycle_controls_triage_visibility() -> None:
+def test_approval_lifecycle_and_patch_demotion_control_triage_visibility() -> None:
     client = _test_client()
 
     create_resp = client.post(
@@ -72,10 +79,41 @@ def test_approval_lifecycle_controls_triage_visibility() -> None:
     triage = search_resp.json()
     assert triage["matched"] is True
     assert triage["matched_id"] == record_id
+    assert triage["latency_ms"] >= 0.0
+    assert len(triage["candidates"]) >= 1
+
+    # Editing an APPROVED record demotes it back to IN_REVIEW and removes it from live search.
+    patch_resp = client.patch(
+        f"/api/known-errors/{record_id}",
+        json={
+            "severity": "SEV-1",
+            "actor": "platform-engineer",
+            "note": "Escalated severity after production impact",
+        },
+    )
+    assert patch_resp.status_code == 200
+    patched = patch_resp.json()
+    assert patched["status"] == "IN_REVIEW"
+    assert patched["severity"] == "SEV-1"
+    assert patched["audit_trail"][-1]["changes"]["severity"] == {
+        "before": "SEV-2",
+        "after": "SEV-1",
+    }
+
+    post_edit_search = client.post(
+        "/api/triage/search",
+        json={"query": "ledger-sync-worker consumer lag spiking heartbeat timeout"},
+    )
+    assert post_edit_search.status_code == 200
+    assert post_edit_search.json()["matched"] is False
 
 
-def test_reject_endpoint_excludes_record_from_triage_search() -> None:
+def test_metrics_endpoint_tracks_real_searches_and_reject_stays_hidden() -> None:
     client = _test_client()
+
+    initial_metrics = client.get("/api/metrics")
+    assert initial_metrics.status_code == 200
+    assert initial_metrics.json()["total_searches"] == 0
 
     created = client.post(
         "/api/known-errors",
@@ -106,6 +144,11 @@ def test_reject_endpoint_excludes_record_from_triage_search() -> None:
     assert search_resp.status_code == 200
     assert search_resp.json()["matched"] is False
 
+    metrics_after = client.get("/api/metrics").json()
+    assert metrics_after["total_searches"] == 1
+    assert metrics_after["matched_searches"] == 0
+    assert metrics_after["by_engine"] == {"offline-bm25-demo": 1}
+
 
 def test_triage_search_rejects_blank_query_and_root_serves_web_ui() -> None:
     client = _test_client()
@@ -117,3 +160,33 @@ def test_triage_search_rejects_blank_query_and_root_serves_web_ui() -> None:
     assert ui_resp.status_code == 200
     assert "text/html" in ui_resp.headers["content-type"]
     assert "Gemini KEDB" in ui_resp.text
+
+
+def test_extract_endpoint_cleans_messy_notes_and_masks_sensitive_data() -> None:
+    client = _test_client()
+
+    bad = client.post("/api/known-errors/extract", json={"raw_notes": "   "})
+    assert bad.status_code == 422
+
+    resp = client.post(
+        "/api/known-errors/extract",
+        json={
+            "raw_notes": (
+                "P1 on redis-session-cache reported by ops@bank.example from 10.42.8.15.\n"
+                "HTTP 503 ConnectionResetError during login burst.\n"
+                "Root cause: Idle connection pool closed by firewall.\n"
+                "Workaround:\n"
+                "1. Flush idle pool.\n"
+                "2. Turn on TCP keepalive=60s."
+            ),
+            "model": "offline-rule-cleaner",
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["severity"] == "SEV-1"
+    assert data["service"] == "redis-session-cache"
+    assert data["extractor"] == "offline-rule-cleaner"
+    assert "10.42.8.15" not in str(data)
+    assert "ops@bank.example" not in str(data)
+    assert len(data["redactions_applied"]) >= 2
