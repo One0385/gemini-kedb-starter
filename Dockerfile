@@ -14,6 +14,7 @@ RUN useradd --create-home --shell /bin/sh appuser
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 COPY data ./data
+COPY docs/assets ./docs/assets
 
 RUN uv sync --frozen --no-dev && chown -R appuser:appuser /app
 

@@ -21,7 +21,9 @@ from sqlalchemy import (
     Text,
     create_engine,
     func,
+    inspect,
     select,
+    text,
 )
 from sqlalchemy.engine import make_url
 
@@ -32,6 +34,10 @@ from gemini_kedb.models import (
     TriageMetrics,
     TriageRunRecord,
 )
+
+
+class ConcurrencyConflictError(Exception):
+    """Raised when an optimistic-locking version check fails."""
 
 
 class KnownErrorStore(Protocol):
@@ -48,8 +54,10 @@ class KnownErrorStore(Protocol):
     def get(self, record_id: str) -> KnownErrorRecord | None:
         """Fetch a record by ID, or None if missing."""
 
-    def save(self, record: KnownErrorRecord) -> KnownErrorRecord:
-        """Persist updates to an existing record."""
+    def save(
+        self, record: KnownErrorRecord, *, expected_version: int | None = None
+    ) -> KnownErrorRecord:
+        """Persist updates to an existing record, enforcing optional version lock."""
 
     def list_all(self) -> list[KnownErrorRecord]:
         """Return all stored records."""
@@ -164,9 +172,19 @@ class InMemoryKnownErrorStore:
         with self._lock:
             return self._records.get(record_id)
 
-    def save(self, record: KnownErrorRecord) -> KnownErrorRecord:
-        """Persist updates to an existing record."""
+    def save(
+        self, record: KnownErrorRecord, *, expected_version: int | None = None
+    ) -> KnownErrorRecord:
+        """Persist updates to an existing record, enforcing optional version lock."""
         with self._lock:
+            existing = self._records.get(record.id)
+            if expected_version is not None:
+                if existing is None or existing.version != expected_version:
+                    actual = existing.version if existing is not None else None
+                    raise ConcurrencyConflictError(
+                        f"Record '{record.id}' was modified concurrently "
+                        f"(expected version {expected_version}, found {actual})."
+                    )
             self._records[record.id] = record
             return record
 
@@ -231,6 +249,7 @@ class SQLKnownErrorStore:
             Column("status", String(24), nullable=False, index=True),
             Column("service", String(80), nullable=False),
             Column("severity", String(16), nullable=False),
+            Column("version", Integer, nullable=False, default=1),
             Column("updated_at", DateTime(timezone=True), nullable=False),
             Column("payload_json", Text, nullable=False),
         )
@@ -247,6 +266,14 @@ class SQLKnownErrorStore:
             Column("timestamp", DateTime(timezone=True), nullable=False),
         )
         self._metadata.create_all(self._engine)
+        existing_cols = {
+            col["name"] for col in inspect(self._engine).get_columns("known_errors")
+        }
+        if "version" not in existing_cols:
+            with self._engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE known_errors ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
+                )
 
     def next_id(self) -> str:
         """Generate the next sequential KE-XXX identifier."""
@@ -263,6 +290,7 @@ class SQLKnownErrorStore:
                     status=record.status.value,
                     service=record.service,
                     severity=record.severity,
+                    version=record.version,
                     updated_at=record.updated_at,
                     payload_json=record.model_dump_json(),
                 )
@@ -281,19 +309,38 @@ class SQLKnownErrorStore:
                 return None
             return KnownErrorRecord.model_validate_json(payload)
 
-    def save(self, record: KnownErrorRecord) -> KnownErrorRecord:
-        """Update an existing record (or insert if not present)."""
+    def save(
+        self, record: KnownErrorRecord, *, expected_version: int | None = None
+    ) -> KnownErrorRecord:
+        """Update an existing record atomically, enforcing optional optimistic version lock."""
         with self._lock, self._engine.begin() as conn:
-            existing = conn.execute(
-                select(self._records_table.c.id).where(self._records_table.c.id == record.id)
-            ).scalar_one_or_none()
             values = {
                 "status": record.status.value,
                 "service": record.service,
                 "severity": record.severity,
+                "version": record.version,
                 "updated_at": record.updated_at,
                 "payload_json": record.model_dump_json(),
             }
+            if expected_version is not None:
+                res = conn.execute(
+                    self._records_table.update()
+                    .where(
+                        self._records_table.c.id == record.id,
+                        self._records_table.c.version == expected_version,
+                    )
+                    .values(**values)
+                )
+                if res.rowcount != 1:
+                    raise ConcurrencyConflictError(
+                        f"Record '{record.id}' was modified concurrently "
+                        f"(expected version {expected_version})."
+                    )
+                return record
+
+            existing = conn.execute(
+                select(self._records_table.c.id).where(self._records_table.c.id == record.id)
+            ).scalar_one_or_none()
             if existing is None:
                 conn.execute(self._records_table.insert().values(id=record.id, **values))
             else:
@@ -382,6 +429,7 @@ class SQLKnownErrorStore:
                         status=record.status.value,
                         service=record.service,
                         severity=record.severity,
+                        version=record.version,
                         updated_at=record.updated_at,
                         payload_json=record.model_dump_json(),
                     )

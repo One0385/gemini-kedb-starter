@@ -674,12 +674,18 @@
 
     <section id="panel-governance" class="panel" role="tabpanel" aria-labelledby="tab-governance" hidden>
       <div id="govFeedback" aria-live="polite"></div>
-      <div class="filter-row" role="group" aria-label="Filter known errors by approval status">
-        <button class="btn filter-btn" type="button" data-status="" aria-pressed="true">All Records</button>
-        <button class="btn filter-btn" type="button" data-status="IN_REVIEW" aria-pressed="false">Waiting for Review</button>
-        <button class="btn filter-btn" type="button" data-status="DRAFT" aria-pressed="false">Draft</button>
-        <button class="btn filter-btn" type="button" data-status="APPROVED" aria-pressed="false">Approved</button>
-        <button class="btn filter-btn" type="button" data-status="REJECTED" aria-pressed="false">Rejected</button>
+      <div class="filter-row" role="group" aria-label="Filter known errors by approval status" style="align-items: flex-end; justify-content: space-between; margin-bottom: 14px;">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+          <button class="btn filter-btn" type="button" data-status="" aria-pressed="true">All Records</button>
+          <button class="btn filter-btn" type="button" data-status="IN_REVIEW" aria-pressed="false">Waiting for Review</button>
+          <button class="btn filter-btn" type="button" data-status="DRAFT" aria-pressed="false">Draft</button>
+          <button class="btn filter-btn" type="button" data-status="APPROVED" aria-pressed="false">Approved</button>
+          <button class="btn filter-btn" type="button" data-status="REJECTED" aria-pressed="false">Rejected</button>
+        </div>
+        <div style="min-width: 220px;">
+          <label for="reviewerActorInput" style="margin-bottom: 4px;">Reviewer Name (Four-Eyes Check)</label>
+          <input id="reviewerActorInput" value="problem-manager" minlength="2" maxlength="80" />
+        </div>
       </div>
       <div id="recordsList" class="ledger-stack">
         <div class="card muted">Loading known error records...</div>
@@ -775,6 +781,17 @@
       <div id="systemInfoContent">
         <div class="card muted" style="margin-bottom: 16px;">Loading backend details...</div>
       </div>
+      <div class="card" style="margin-bottom: 16px;">
+        <h2 class="section-title">High-Level System Architecture</h2>
+        <p class="muted">Live request flow showing sensitive-data masking, approval locks, approved-only search, automatic fallback, and Cloud Run cost caps.</p>
+        <img
+          src="/assets/architecture-animated.svg"
+          alt="High-level Gemini KEDB system architecture diagram showing pre-redaction, draft cleaning, SQL optimistic locking, four-eyes approval gate, hybrid search, graceful fallback, and FinOps guardrails"
+          width="1120"
+          height="600"
+          style="width: 100%; height: auto; display: block; border-radius: 6px; margin-top: 12px;"
+        />
+      </div>
       <div id="metricsContent" aria-live="polite">
         <div class="card muted">Loading search stats...</div>
       </div>
@@ -793,6 +810,7 @@
     <div id="editError" class="banner banner-error" hidden></div>
     <form id="editForm" class="form-stack" style="margin-top: 12px;">
       <input id="eId" type="hidden" />
+      <input id="eVersion" type="hidden" />
       <div class="form-grid-2">
         <div>
           <label for="eTitle">Title</label>
@@ -1058,9 +1076,14 @@
 
     function renderSearchResult(data) {
       const out = document.getElementById('searchOutput');
+      const fallbackBanner = data.degraded_mode
+        ? '<div class="banner banner-warn">Live AI search was unavailable; showing verified offline match instead.</div>'
+        : '';
+
       if (!data.matched) {
         out.innerHTML = `
           <div class="card rail-card rail-IN_REVIEW">
+            ${fallbackBanner}
             <div class="result-head">
               <span class="status-tag tag-IN_REVIEW">NO VERIFIED MATCH</span>
             </div>
@@ -1078,6 +1101,7 @@
 
       out.innerHTML = `
         <div class="card rail-card rail-APPROVED">
+          ${fallbackBanner}
           <div class="result-head">
             <span class="status-tag tag-APPROVED">MATCHED · ${esc(data.matched_id)}</span>
             <span class="mono muted">Confidence ${Math.round(data.confidence * 100)}%</span>
@@ -1141,7 +1165,7 @@
           <div class="result-head">
             <div>
               <span class="mono" style="font-weight:700;">${esc(r.id)}</span>
-              <span class="muted"> · ${esc(r.service)} (${esc(r.severity)})</span>
+              <span class="muted"> · ${esc(r.service)} (${esc(r.severity)}) · v${esc(r.version || 1)} · by ${esc(r.submitted_by)}</span>
             </div>
             <span class="status-tag tag-${esc(r.status)}">${esc(r.status)}</span>
           </div>
@@ -1172,17 +1196,22 @@
 
     async function transitionRecord(id, action) {
       const fb = document.getElementById('govFeedback');
+      const rec = state.recordsCache.get(id);
+      const actor = (document.getElementById('reviewerActorInput')?.value || '').trim() || 'problem-manager';
+      const payload = { actor };
+      if (rec && rec.version) payload.expected_version = rec.version;
+
       const res = await fetch(`/api/known-errors/${encodeURIComponent(id)}/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ actor: 'problem-manager' }),
+        body: JSON.stringify(payload),
       });
       const out = await res.json();
       if (!res.ok) {
         fb.innerHTML = `<div class="banner banner-error">${esc(out.detail || res.statusText)}</div>`;
         return;
       }
-      fb.innerHTML = `<div class="banner banner-ok">Updated <span class="mono">${esc(out.id)}</span> to <span class="mono">${esc(out.status)}</span>.</div>`;
+      fb.innerHTML = `<div class="banner banner-ok">Updated <span class="mono">${esc(out.id)}</span> to <span class="mono">${esc(out.status)}</span> (v${esc(out.version || 1)}).</div>`;
       await Promise.all([refreshStatus(), loadRecords()]);
     }
 
@@ -1203,8 +1232,9 @@
     function openEditDialog(id) {
       const rec = state.recordsCache.get(id);
       if (!rec) return;
-      document.getElementById('editDialogTitle').textContent = `Edit ${rec.id}`;
+      document.getElementById('editDialogTitle').textContent = `Edit ${rec.id} (v${rec.version || 1})`;
       document.getElementById('eId').value = rec.id;
+      document.getElementById('eVersion').value = String(rec.version || 1);
       document.getElementById('eTitle').value = rec.title;
       document.getElementById('eService').value = rec.service;
       document.getElementById('eSeverity').value = rec.severity;
@@ -1242,6 +1272,7 @@
             permanent_fix: document.getElementById('ePermanentFix').value.trim() || null,
             actor: document.getElementById('eActor').value.trim(),
             note: document.getElementById('eNote').value.trim() || null,
+            expected_version: Number(document.getElementById('eVersion').value) || null,
           }),
         });
         const out = await res.json();

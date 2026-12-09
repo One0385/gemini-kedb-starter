@@ -2,7 +2,7 @@ from fastapi.testclient import TestClient
 
 from gemini_kedb.api import create_app
 from gemini_kedb.store import InMemoryKnownErrorStore
-from gemini_kedb.triage import OfflineBM25TriageEngine
+from gemini_kedb.triage import OfflineBM25TriageEngine, TriageEngineError
 
 
 def _test_client() -> TestClient:
@@ -190,3 +190,117 @@ def test_extract_endpoint_cleans_messy_notes_and_masks_sensitive_data() -> None:
     assert "10.42.8.15" not in str(data)
     assert "ops@bank.example" not in str(data)
     assert len(data["redactions_applied"]) >= 2
+
+
+def test_four_eyes_403_optimistic_lock_409_and_request_id_header() -> None:
+    client = _test_client()
+
+    created = client.post(
+        "/api/known-errors",
+        json={
+            "title": "Redis Eviction Surge",
+            "service": "redis-session-cache",
+            "severity": "SEV-2",
+            "symptoms": ["evicted_keys climbing rapidly"],
+            "root_cause": "TTL missing on transient session keys.",
+            "workaround_steps": ["Set EX 1800 on transient keys."],
+            "submitted_by": "author-sre",
+        },
+    )
+    assert created.status_code == 201
+    assert created.headers.get("X-Request-ID")
+    rec = created.json()
+    assert rec["version"] == 1
+
+    submit_resp = client.post(
+        f"/api/known-errors/{rec['id']}/submit",
+        json={"actor": "author-sre"},
+        headers={"X-Request-ID": "trace-demo-001"},
+    )
+    assert submit_resp.status_code == 200
+    assert submit_resp.headers.get("X-Request-ID") == "trace-demo-001"
+    v2 = submit_resp.json()["version"]
+    assert v2 == 2
+
+    # Self-approval is blocked with 403 Forbidden.
+    self_approve = client.post(
+        f"/api/known-errors/{rec['id']}/approve",
+        json={"actor": "author-sre"},
+    )
+    assert self_approve.status_code == 403
+    assert "four-eyes" in self_approve.json()["detail"].lower()
+
+    # Stale expected_version on PATCH returns 409 Conflict.
+    stale_patch = client.patch(
+        f"/api/known-errors/{rec['id']}",
+        json={"severity": "SEV-1", "actor": "peer-ops", "expected_version": 1},
+    )
+    assert stale_patch.status_code == 409
+
+    # Independent reviewer approves cleanly.
+    ok_approve = client.post(
+        f"/api/known-errors/{rec['id']}/approve",
+        json={"actor": "problem-manager", "expected_version": v2},
+    )
+    assert ok_approve.status_code == 200
+    assert ok_approve.json()["status"] == "APPROVED"
+
+
+def test_api_search_degrades_gracefully_and_rate_limiter_enforces_429() -> None:
+    store = InMemoryKnownErrorStore()
+    failing_app = create_app(
+        store=store,
+        engine=type(
+            "FailingEngine",
+            (),
+            {
+                "engine_name": "gemini-4-hydrogen",
+                "diagnose": lambda self, q, recs: (_ for _ in ()).throw(
+                    TriageEngineError("AI timeout")
+                ),
+            },
+        )(),
+        rate_limit_per_minute=2,
+    )
+    client = TestClient(failing_app)
+
+    # Seed & approve one entry.
+    c = client.post(
+        "/api/known-errors",
+        json={
+            "title": "PostgreSQL Connection Pool Exhaustion",
+            "service": "cloud-sql-pool",
+            "severity": "SEV-1",
+            "symptoms": ["HTTP 503 QueuePool limit exceeded"],
+            "root_cause": "Missing PgBouncer pooling.",
+            "workaround_steps": ["Route via PgBouncer on 6432."],
+            "submitted_by": "sre-bot",
+        },
+    ).json()
+    client.post(f"/api/known-errors/{c['id']}/submit", json={"actor": "sre-bot"})
+    client.post(f"/api/known-errors/{c['id']}/approve", json={"actor": "problem-lead"})
+
+    r1 = client.post(
+        "/api/triage/search", json={"query": "cloud-sql-pool HTTP 503 QueuePool limit exceeded"}
+    )
+    assert r1.status_code == 200
+    body = r1.json()
+    assert body["matched"] is True
+    assert body["degraded_mode"] is True
+    assert body["engine"] == "offline-bm25-demo"
+
+    # 2nd request under window still allowed; 3rd request hits sliding-window 429.
+    r2 = client.post("/api/triage/search", json={"query": "503 QueuePool"})
+    assert r2.status_code == 200
+
+    r3 = client.post("/api/triage/search", json={"query": "503 QueuePool"})
+    assert r3.status_code == 429
+    assert int(r3.headers["Retry-After"]) >= 1
+
+
+def test_architecture_svg_endpoint_serves_svg_xml() -> None:
+    client = _test_client()
+    resp = client.get("/assets/architecture-animated.svg")
+    assert resp.status_code == 200
+    assert "image/svg+xml" in resp.headers["content-type"]
+    assert "<svg" in resp.text

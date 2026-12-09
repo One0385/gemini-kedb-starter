@@ -1,8 +1,12 @@
 import pytest
 
-from gemini_kedb.governance import GovernanceService, InvalidStateTransitionError
+from gemini_kedb.governance import (
+    GovernanceService,
+    InvalidStateTransitionError,
+    SelfApprovalNotAllowedError,
+)
 from gemini_kedb.models import KnownErrorCreate, KnownErrorStatus, KnownErrorUpdate
-from gemini_kedb.store import InMemoryKnownErrorStore
+from gemini_kedb.store import ConcurrencyConflictError, InMemoryKnownErrorStore
 
 
 def _make_draft_payload(title: str = "Redis Sentinel Failover Timeout") -> KnownErrorCreate:
@@ -144,4 +148,44 @@ def test_noop_edit_raises_value_error() -> None:
         service.edit_record(
             created.id,
             KnownErrorUpdate(severity="SEV-2", actor="sre-oncall"),
+        )
+
+
+def test_four_eyes_blocks_author_and_recent_editor_from_self_approval() -> None:
+    service = GovernanceService(InMemoryKnownErrorStore())
+    created = service.create_draft(_make_draft_payload())
+    service.submit_for_review(created.id, actor="sre-oncall")
+
+    # Author cannot approve their own entry (case-insensitive check).
+    with pytest.raises(SelfApprovalNotAllowedError):
+        service.approve(created.id, approver="SRE-Oncall")
+
+    # Another engineer edits the entry -> that editor also cannot approve their own edit.
+    edited = service.edit_record(
+        created.id,
+        KnownErrorUpdate(severity="SEV-1", actor="peer-editor"),
+    )
+    with pytest.raises(SelfApprovalNotAllowedError):
+        service.approve(edited.id, approver="peer-editor")
+
+    # Independent reviewer succeeds.
+    approved = service.approve(edited.id, approver="problem-manager")
+    assert approved.status == KnownErrorStatus.APPROVED
+
+
+def test_edit_record_increments_version_and_rejects_stale_expected_version() -> None:
+    service = GovernanceService(InMemoryKnownErrorStore())
+    created = service.create_draft(_make_draft_payload())
+    assert created.version == 1
+
+    edited = service.edit_record(
+        created.id,
+        KnownErrorUpdate(severity="SEV-1", actor="sre-lead", expected_version=1),
+    )
+    assert edited.version == 2
+
+    with pytest.raises(ConcurrencyConflictError):
+        service.edit_record(
+            created.id,
+            KnownErrorUpdate(severity="SEV-3", actor="other-sre", expected_version=1),
         )

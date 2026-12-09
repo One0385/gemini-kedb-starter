@@ -65,10 +65,10 @@ html.dark {
 - **Header:** Brand title, plain-English portal subtitle, and Light/Dark theme toggle only (no backend engine or storage internals).
 - **KEDB Summary Strip:** Real counts for `Approved Records`, `Waiting for Review`, `Drafts`, and `Searches Run`.
 - **Tabs:**
-  1. `Search KEDB`: Lookup approved workarounds, close matches, and recommended fix steps.
-  2. `Review & Approvals`: Filter records, submit drafts, approve/reject entries via modal dialogs, edit records, and view change history diffs.
+  1. `Search KEDB`: Lookup approved workarounds, close matches, degraded offline fallback notice, and recommended fix steps.
+  2. `Review & Approvals`: Filter records, set active Reviewer Name for four-eyes verification, submit drafts, approve/reject entries via modal dialogs with optimistic version locking, edit records, and view change history diffs.
   3. `Add New Entry`: Paste messy chat/email logs into the Draft Cleaner (`offline-rule-cleaner`, `gemini-3.5-flash-lite`, `gemma-4-26b-a4b-it`, `gemini-4-hydrogen`) with automatic IP/email/secret masking before reviewing and saving a draft.
-  4. `System & Stats`: Separate home for technical details (Search Engine, Draft Cleaner, Database Storage, Record Breakdown, Search Activity & Speed, and Recent Searches).
+  4. `System & Stats`: Separate home for technical details (Search Engine, Draft Cleaner, Database Storage, Record Breakdown, embedded High-Level System Architecture SVG respecting `prefers-reduced-motion: reduce`, Search Activity & Speed, and Recent Searches).
 
 ## Typography, Radii, and Breakpoints
 

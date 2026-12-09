@@ -11,7 +11,7 @@ from gemini_kedb.models import (
     KnownErrorUpdate,
     utc_now,
 )
-from gemini_kedb.store import KnownErrorStore
+from gemini_kedb.store import ConcurrencyConflictError, KnownErrorStore
 
 _EDITABLE_FIELDS = (
     "title",
@@ -30,6 +30,20 @@ class KnownErrorNotFoundError(Exception):
 
 class InvalidStateTransitionError(Exception):
     """Raised when an operation violates the KEDB approval state machine."""
+
+
+class SelfApprovalNotAllowedError(Exception):
+    """Raised when an author or recent editor attempts to approve their own entry."""
+
+
+def _latest_review_cycle_editor(record: KnownErrorRecord) -> str | None:
+    """Return the most recent EDIT actor since the last APPROVE event, if any."""
+    for entry in reversed(record.audit_trail):
+        if entry.action == "APPROVE":
+            return None
+        if entry.action == "EDIT":
+            return entry.actor
+    return None
 
 
 class GovernanceService:
@@ -53,6 +67,7 @@ class GovernanceService:
             permanent_fix=payload.permanent_fix,
             status=KnownErrorStatus.DRAFT,
             submitted_by=payload.submitted_by,
+            version=1,
             updated_at=now,
             audit_trail=[
                 AuditEntry(
@@ -68,7 +83,11 @@ class GovernanceService:
         return self._store.add(record)
 
     def submit_for_review(
-        self, record_id: str, actor: str, note: str | None = None
+        self,
+        record_id: str,
+        actor: str,
+        note: str | None = None,
+        expected_version: int | None = None,
     ) -> KnownErrorRecord:
         """Move a DRAFT or REJECTED record into IN_REVIEW."""
         return self._transition(
@@ -79,12 +98,44 @@ class GovernanceService:
             actor=actor,
             note=note,
             rejection_reason=None,
+            expected_version=expected_version,
         )
 
     def approve(
-        self, record_id: str, approver: str, note: str | None = None
+        self,
+        record_id: str,
+        approver: str,
+        note: str | None = None,
+        expected_version: int | None = None,
     ) -> KnownErrorRecord:
-        """Promote an IN_REVIEW record to APPROVED for live triage search."""
+        """Promote an IN_REVIEW record to APPROVED while enforcing four-eyes separation."""
+        record = self._store.get(record_id)
+        if record is None:
+            raise KnownErrorNotFoundError(f"Known error '{record_id}' was not found.")
+        if record.status != KnownErrorStatus.IN_REVIEW:
+            raise InvalidStateTransitionError(
+                f"Cannot APPROVE '{record_id}' from {record.status.value}; "
+                f"expected one of: {KnownErrorStatus.IN_REVIEW.value}."
+            )
+        if expected_version is not None and expected_version != record.version:
+            raise ConcurrencyConflictError(
+                f"Stale approval on '{record_id}': expected version {expected_version}, "
+                f"current version is {record.version}."
+            )
+
+        approver_norm = approver.strip().lower()
+        if approver_norm == record.submitted_by.strip().lower():
+            raise SelfApprovalNotAllowedError(
+                f"Four-eyes rule: author '{record.submitted_by}' cannot approve "
+                f"their own known error '{record.id}'."
+            )
+        last_editor = _latest_review_cycle_editor(record)
+        if last_editor and approver_norm == last_editor.strip().lower():
+            raise SelfApprovalNotAllowedError(
+                f"Four-eyes rule: recent editor '{last_editor}' cannot approve "
+                f"their own edit on '{record.id}'."
+            )
+
         return self._transition(
             record_id=record_id,
             allowed_from={KnownErrorStatus.IN_REVIEW},
@@ -94,9 +145,16 @@ class GovernanceService:
             note=note,
             approver=approver,
             rejection_reason=None,
+            expected_version=expected_version,
         )
 
-    def reject(self, record_id: str, reviewer: str, reason: str) -> KnownErrorRecord:
+    def reject(
+        self,
+        record_id: str,
+        reviewer: str,
+        reason: str,
+        expected_version: int | None = None,
+    ) -> KnownErrorRecord:
         """Send an IN_REVIEW record back to REJECTED with a mandatory reason."""
         cleaned_reason = reason.strip()
         if not cleaned_reason:
@@ -110,6 +168,7 @@ class GovernanceService:
             note=cleaned_reason,
             approver=None,
             rejection_reason=cleaned_reason,
+            expected_version=expected_version,
         )
 
     def list_all(self) -> list[KnownErrorRecord]:
@@ -125,6 +184,11 @@ class GovernanceService:
         record = self._store.get(record_id)
         if record is None:
             raise KnownErrorNotFoundError(f"Known error '{record_id}' was not found.")
+        if payload.expected_version is not None and payload.expected_version != record.version:
+            raise ConcurrencyConflictError(
+                f"Stale edit on '{record_id}': expected version {payload.expected_version}, "
+                f"current version is {record.version}."
+            )
 
         updates: dict[str, object] = {}
         changes: dict[str, FieldDiff] = {}
@@ -160,6 +224,7 @@ class GovernanceService:
             {
                 "status": next_status,
                 "approver": None if next_status != KnownErrorStatus.APPROVED else record.approver,
+                "version": record.version + 1,
                 "updated_at": now,
                 "audit_trail": [
                     *record.audit_trail,
@@ -175,7 +240,10 @@ class GovernanceService:
                 ],
             }
         )
-        return self._store.save(record.model_copy(update=updates))
+        return self._store.save(
+            record.model_copy(update=updates),
+            expected_version=record.version,
+        )
 
     def _transition(
         self,
@@ -188,6 +256,7 @@ class GovernanceService:
         note: str | None,
         approver: str | None = None,
         rejection_reason: str | None = None,
+        expected_version: int | None = None,
     ) -> KnownErrorRecord:
         record = self._store.get(record_id)
         if record is None:
@@ -198,6 +267,11 @@ class GovernanceService:
                 f"Cannot {action} '{record_id}' from {record.status.value}; "
                 f"expected one of: {allowed_names}."
             )
+        if expected_version is not None and expected_version != record.version:
+            raise ConcurrencyConflictError(
+                f"Stale state transition on '{record_id}': expected version {expected_version}, "
+                f"current version is {record.version}."
+            )
 
         now = utc_now()
         updated = record.model_copy(
@@ -205,6 +279,7 @@ class GovernanceService:
                 "status": to_status,
                 "approver": approver if to_status == KnownErrorStatus.APPROVED else None,
                 "rejection_reason": rejection_reason,
+                "version": record.version + 1,
                 "updated_at": now,
                 "audit_trail": [
                     *record.audit_trail,
@@ -219,4 +294,4 @@ class GovernanceService:
                 ],
             }
         )
-        return self._store.save(updated)
+        return self._store.save(updated, expected_version=record.version)

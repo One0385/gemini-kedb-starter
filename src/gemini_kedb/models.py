@@ -66,6 +66,7 @@ class KnownErrorUpdate(BaseModel):
     permanent_fix: str | None = None
     actor: str = Field(min_length=2, max_length=80)
     note: str | None = Field(default=None, max_length=300)
+    expected_version: int | None = Field(default=None, ge=1)
 
 
 class KnownErrorRecord(BaseModel):
@@ -83,6 +84,7 @@ class KnownErrorRecord(BaseModel):
     submitted_by: str
     approver: str | None = None
     rejection_reason: str | None = None
+    version: int = 1
     updated_at: datetime = Field(default_factory=utc_now)
     audit_trail: list[AuditEntry] = Field(default_factory=list)
 

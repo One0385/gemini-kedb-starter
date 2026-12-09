@@ -1,3 +1,4 @@
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from gemini_kedb.models import (
     KnownErrorStatus,
     TriageRunRecord,
 )
-from gemini_kedb.store import SQLKnownErrorStore
+from gemini_kedb.store import ConcurrencyConflictError, SQLKnownErrorStore
 
 _FIXTURE = Path(__file__).resolve().parents[1] / "data" / "sample_incidents.json"
 
@@ -136,3 +137,64 @@ def test_sql_store_records_triage_runs_and_computes_metrics_across_restarts(
     assert metrics.p95_latency_ms >= 85.0
     assert metrics.by_engine == {"offline-bm25-demo": 3, "gemini-4-hydrogen": 1}
     assert metrics.recent_runs[0].query == "JWT unknown kid 401"
+
+
+def test_sql_store_enforces_optimistic_locking_and_migrates_legacy_schema(
+    tmp_path: Path,
+) -> None:
+    db_file = tmp_path / "optimistic.db"
+    db_url = f"sqlite:///{db_file}"
+
+    # Simulate legacy SQLite schema without the version column before store startup.
+    with sqlite3.connect(db_file) as conn:
+        conn.execute(
+            """
+            CREATE TABLE known_errors (
+                id VARCHAR(32) PRIMARY KEY,
+                status VARCHAR(24) NOT NULL,
+                service VARCHAR(80) NOT NULL,
+                severity VARCHAR(16) NOT NULL,
+                updated_at DATETIME NOT NULL,
+                payload_json TEXT NOT NULL
+            )
+            """
+        )
+        legacy_record = KnownErrorRecord(
+            id="KE-001",
+            title="Legacy Schema Record",
+            service="cloud-sql-pool",
+            severity="SEV-2",
+            symptoms=["timeout"],
+            root_cause="Pool saturated.",
+            workaround_steps=["Restart worker."],
+            status=KnownErrorStatus.DRAFT,
+            submitted_by="sre-oncall",
+        )
+        conn.execute(
+            "INSERT INTO known_errors (id, status, service, severity, updated_at, payload_json) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                legacy_record.id,
+                legacy_record.status.value,
+                legacy_record.service,
+                legacy_record.severity,
+                legacy_record.updated_at.isoformat(),
+                legacy_record.model_dump_json(),
+            ),
+        )
+        conn.commit()
+
+    store = SQLKnownErrorStore(db_url)
+    loaded = store.get("KE-001")
+    assert loaded is not None
+    assert loaded.version == 1
+
+    # Matching expected_version succeeds and bumps persisted version to 2.
+    updated = loaded.model_copy(update={"severity": "SEV-1", "version": 2})
+    saved = store.save(updated, expected_version=1)
+    assert saved.version == 2
+
+    # Stale expected_version=1 must fail atomically with ConcurrencyConflictError.
+    stale_attempt = saved.model_copy(update={"severity": "SEV-3", "version": 2})
+    with pytest.raises(ConcurrencyConflictError):
+        store.save(stale_attempt, expected_version=1)

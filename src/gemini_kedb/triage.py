@@ -97,6 +97,13 @@ class TriageResponse(BaseModel):
     latency_ms: float = Field(
         default=0.0, description="Measured triage lookup latency in milliseconds."
     )
+    degraded_mode: bool = Field(
+        default=False,
+        description="True when primary AI lookup failed and fell back to deterministic BM25.",
+    )
+    fallback_reason: str | None = Field(
+        default=None, description="Diagnostic reason when degraded_mode is True."
+    )
 
 
 class TriageEngine(Protocol):
@@ -406,11 +413,23 @@ class GeminiTriageEngine:
 
 
 class TriageService:
-    """High-level boundary enforcing APPROVED-only scoping and telemetry recording."""
+    """High-level boundary enforcing APPROVED-only scoping, fallback, and telemetry recording."""
 
-    def __init__(self, *, store: KnownErrorStore, engine: TriageEngine) -> None:
+    def __init__(
+        self,
+        *,
+        store: KnownErrorStore,
+        engine: TriageEngine,
+        fallback_engine: TriageEngine | None = None,
+    ) -> None:
         self._store = store
         self._engine = engine
+        if fallback_engine is not None:
+            self._fallback_engine: TriageEngine | None = fallback_engine
+        elif not isinstance(engine, OfflineBM25TriageEngine):
+            self._fallback_engine = OfflineBM25TriageEngine()
+        else:
+            self._fallback_engine = None
 
     @property
     def engine_name(self) -> str:
@@ -418,14 +437,24 @@ class TriageService:
         return self._engine.engine_name
 
     def search(self, query: str) -> TriageResponse:
-        """Search approved known errors and persist measured latency metrics."""
+        """Search approved known errors, falling back to BM25 on AI engine errors."""
         cleaned = query.strip()
         if not cleaned:
             raise ValueError("Incident query cannot be empty.")
 
         start = time.perf_counter()
         approved = self._store.list_approved()
-        response = self._engine.diagnose(cleaned, approved)
+        try:
+            response = self._engine.diagnose(cleaned, approved)
+        except TriageEngineError as exc:
+            if self._fallback_engine is None:
+                raise
+            response = self._fallback_engine.diagnose(cleaned, approved).model_copy(
+                update={
+                    "degraded_mode": True,
+                    "fallback_reason": str(exc),
+                }
+            )
         elapsed_ms = round((time.perf_counter() - start) * 1000.0, 2)
 
         final_response = response.model_copy(update={"latency_ms": elapsed_ms})

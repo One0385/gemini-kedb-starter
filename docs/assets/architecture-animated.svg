@@ -1,0 +1,235 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 600" width="1120" height="600" role="img" aria-labelledby="archTitle archDesc">
+  <title id="archTitle">Gemini KEDB High-Level System Architecture</title>
+  <desc id="archDesc">Animated architecture diagram illustrating messy ticket pre-redaction, draft cleaning, SQL store with optimistic version locking, four-eyes human approval gate, approved-only BM25 shortlist, Gemini Interactions triage with offline BM25 fallback, and Cloud Run FinOps guardrails.</desc>
+
+  <style>
+    .bg-canvas { fill: #F7F6F2; stroke: #DBD7CE; stroke-width: 1.5; }
+    .lane-box { fill: #EFECE5; fill-opacity: 0.58; stroke: #DBD7CE; stroke-width: 1; }
+    .node-card { fill: #FFFFFF; stroke: #DBD7CE; stroke-width: 1.25; }
+    .fallback-card { fill: #FEF5E4; stroke: #8A4B00; stroke-width: 1.35; }
+    .chip-white { fill: #FFFFFF; stroke: #DBD7CE; stroke-width: 1; }
+    .chip-warn { fill: #FDECEC; stroke: #9E1C1C; stroke-width: 1; }
+    .chip-approved { fill: #E7F6F0; stroke: #0F5E45; stroke-width: 1.1; }
+
+    .t-title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 19px; font-weight: 700; fill: #17191C; }
+    .t-sub { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 12px; fill: #4A525D; }
+    .t-lane { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 11px; font-weight: 700; fill: #4A525D; letter-spacing: 0.6px; }
+    .t-node { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 13px; font-weight: 700; fill: #17191C; }
+    .t-body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 11px; fill: #4A525D; }
+    .t-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; fill: #17191C; }
+    .t-badge { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10px; font-weight: 700; }
+
+    .wire-base { fill: none; stroke: #C9C3B8; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .flow-primary { fill: none; stroke: #B83B1D; stroke-width: 2.2; stroke-dasharray: 7 9; stroke-linecap: round; stroke-linejoin: round; }
+    .flow-approved { fill: none; stroke: #0F5E45; stroke-width: 2.2; stroke-dasharray: 7 9; stroke-linecap: round; stroke-linejoin: round; }
+    .flow-fallback { fill: none; stroke: #8A4B00; stroke-width: 2.1; stroke-dasharray: 5 8; stroke-linecap: round; stroke-linejoin: round; }
+    .pulse-dot { transform-box: fill-box; transform-origin: center; }
+
+    @keyframes kedbFlow {
+      from { stroke-dashoffset: 32; }
+      to { stroke-dashoffset: 0; }
+    }
+    @keyframes kedbPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.22); }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .flow-primary { animation: kedbFlow 1.5s linear infinite; }
+      .flow-approved { animation: kedbFlow 1.8s linear infinite; }
+      .flow-fallback { animation: kedbFlow 2.1s linear infinite; }
+      .pulse-dot { animation: kedbPulse 2.2s ease-in-out infinite; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .flow-primary, .flow-approved, .flow-fallback, .pulse-dot { animation: none; }
+    }
+  </style>
+
+  <defs>
+    <marker id="arrowAccent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#B83B1D" />
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F5E45" />
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#8A4B00" />
+    </marker>
+  </defs>
+
+  <!-- Canvas Background -->
+  <rect x="0.75" y="0.75" width="1118.5" height="598.5" rx="12" class="bg-canvas" />
+
+  <!-- Header -->
+  <text x="28" y="36" class="t-title">Gemini KEDB: High-Level System Architecture</text>
+  <text x="28" y="55" class="t-sub">Pre-redacted ingestion, four-eyes peer governance, hybrid BM25 + Gemini triage, automatic fallback, and Cloud Run FinOps caps</text>
+
+  <!-- Header Pills -->
+  <rect x="634" y="22" width="110" height="24" rx="4" fill="#FEF5E4" stroke="#8A4B00" stroke-width="1" />
+  <text x="689" y="38" text-anchor="middle" class="t-badge" fill="#8A4B00">PRE-REDACTION</text>
+
+  <rect x="752" y="22" width="112" height="24" rx="4" fill="#E7F6F0" stroke="#0F5E45" stroke-width="1" />
+  <text x="808" y="38" text-anchor="middle" class="t-badge" fill="#0F5E45">FOUR-EYES GATE</text>
+
+  <rect x="872" y="22" width="122" height="24" rx="4" fill="#EAF2FC" stroke="#1E4E8C" stroke-width="1" />
+  <text x="933" y="38" text-anchor="middle" class="t-badge" fill="#1E4E8C">BM25 FALLBACK</text>
+
+  <rect x="1002" y="22" width="90" height="24" rx="4" fill="#FDECEC" stroke="#B83B1D" stroke-width="1" />
+  <text x="1047" y="38" text-anchor="middle" class="t-badge" fill="#B83B1D">$0 FINOPS</text>
+
+  <line x1="28" y1="67" x2="1092" y2="67" stroke="#DBD7CE" stroke-width="1" />
+
+  <!-- LANE 1: WRITE & FOUR-EYES GOVERNANCE -->
+  <rect x="28" y="76" width="1064" height="168" rx="8" class="lane-box" />
+  <text x="42" y="95" class="t-lane">1. INGESTION &amp; FOUR-EYES GOVERNANCE PATH (WRITE &amp; APPROVAL)</text>
+
+  <!-- Lane 1 Flow Lines -->
+  <line x1="220" y1="151" x2="246" y2="151" class="wire-base" />
+  <line x1="220" y1="151" x2="246" y2="151" class="flow-primary" marker-end="url(#arrowAccent)" />
+
+  <line x1="430" y1="151" x2="456" y2="151" class="wire-base" />
+  <line x1="430" y1="151" x2="456" y2="151" class="flow-primary" marker-end="url(#arrowAccent)" />
+
+  <line x1="640" y1="151" x2="666" y2="151" class="wire-base" />
+  <line x1="640" y1="151" x2="666" y2="151" class="flow-primary" marker-end="url(#arrowAccent)" />
+
+  <line x1="850" y1="151" x2="876" y2="151" class="wire-base" />
+  <line x1="850" y1="151" x2="876" y2="151" class="flow-primary" marker-end="url(#arrowAccent)" />
+
+  <!-- Lane 1 Nodes -->
+  <!-- Node 1.1 -->
+  <rect x="42" y="108" width="178" height="86" rx="6" class="node-card" />
+  <rect x="42" y="108" width="4" height="86" rx="2" fill="#4A525D" />
+  <text x="56" y="132" class="t-node">Raw Ticket / Chat</text>
+  <text x="56" y="152" class="t-body">Unstructured dumps, alerts</text>
+  <text x="56" y="171" class="t-mono" fill="#4A525D">POST /known-errors/extract</text>
+
+  <!-- Node 1.2 -->
+  <rect x="252" y="108" width="178" height="86" rx="6" class="node-card" />
+  <rect x="252" y="108" width="4" height="86" rx="2" fill="#8A4B00" />
+  <text x="266" y="132" class="t-node">Pre-Redaction</text>
+  <text x="266" y="152" class="t-body">Mask IPv4, email, secrets</text>
+  <text x="266" y="171" class="t-mono" fill="#8A4B00">Local scrubber pre-LLM</text>
+
+  <!-- Node 1.3 -->
+  <rect x="462" y="108" width="178" height="86" rx="6" class="node-card" />
+  <rect x="462" y="108" width="4" height="86" rx="2" fill="#1E4E8C" />
+  <text x="476" y="132" class="t-node">Draft Cleaner</text>
+  <text x="476" y="152" class="t-body">Flash-Lite / Gemma 4</text>
+  <text x="476" y="171" class="t-mono" fill="#1E4E8C">or Offline Rule Parser</text>
+
+  <!-- Node 1.4 -->
+  <rect x="672" y="108" width="178" height="86" rx="6" class="node-card" />
+  <rect x="672" y="108" width="4" height="86" rx="2" fill="#17191C" />
+  <text x="686" y="132" class="t-node">SQL Store</text>
+  <text x="686" y="152" class="t-body">SQLite / Cloud SQL Postgres</text>
+  <text x="686" y="171" class="t-mono" fill="#B83B1D">Optimistic version (409)</text>
+
+  <!-- Node 1.5 -->
+  <rect x="882" y="108" width="192" height="86" rx="6" class="node-card" stroke="#0F5E45" />
+  <rect x="882" y="108" width="4" height="86" rx="2" fill="#0F5E45" />
+  <circle cx="1058" cy="126" r="5" fill="#0F5E45" class="pulse-dot" />
+  <text x="896" y="132" class="t-node" fill="#0F5E45">Four-Eyes Gate</text>
+  <text x="896" y="152" class="t-body">Draft -&gt; Review -&gt; Approved</text>
+  <text x="896" y="171" class="t-mono" fill="#0F5E45">approver != author (403)</text>
+
+  <!-- Lane 1 Footer Chips -->
+  <rect x="42" y="206" width="598" height="28" rx="5" class="chip-white" />
+  <text x="54" y="224" class="t-body">Immutable FieldDiff Audit Log: every edit records before/after JSON values, actor, and UTC timestamp</text>
+
+  <rect x="652" y="206" width="422" height="28" rx="5" class="chip-warn" />
+  <text x="664" y="224" class="t-body" fill="#9E1C1C">Safety Invariant: Edited APPROVED entries auto-demote to IN_REVIEW</text>
+
+  <!-- INTER-LANE FEED: APPROVED-ONLY BRIDGE -->
+  <path d="M 978 244 L 978 261 L 551 261 L 551 304" class="wire-base" />
+  <path d="M 978 244 L 978 261 L 551 261 L 551 304" class="flow-approved" marker-end="url(#arrowGreen)" />
+  <rect x="686" y="250" width="194" height="22" rx="4" class="chip-approved" />
+  <text x="783" y="265" text-anchor="middle" class="t-badge" fill="#0F5E45">APPROVED ONLY (0% DRAFT LEAK)</text>
+
+  <!-- LANE 2: LIVE SEARCH & GRACEFUL RESILIENCE PATH -->
+  <rect x="28" y="278" width="1064" height="212" rx="8" class="lane-box" />
+  <text x="42" y="297" class="t-lane">2. LIVE SEARCH &amp; GRACEFUL RESILIENCE PATH (READ &amp; FALLBACK)</text>
+
+  <!-- Lane 2 Primary Flow Lines -->
+  <line x1="220" y1="352" x2="246" y2="352" class="wire-base" />
+  <line x1="220" y1="352" x2="246" y2="352" class="flow-approved" marker-end="url(#arrowGreen)" />
+
+  <line x1="430" y1="352" x2="456" y2="352" class="wire-base" />
+  <line x1="430" y1="352" x2="456" y2="352" class="flow-approved" marker-end="url(#arrowGreen)" />
+
+  <line x1="640" y1="352" x2="666" y2="352" class="wire-base" />
+  <line x1="640" y1="352" x2="666" y2="352" class="flow-approved" marker-end="url(#arrowGreen)" />
+
+  <line x1="850" y1="352" x2="876" y2="352" class="wire-base" />
+  <line x1="850" y1="352" x2="876" y2="352" class="flow-approved" marker-end="url(#arrowGreen)" />
+
+  <!-- Lane 2 Nodes -->
+  <!-- Node 2.1 -->
+  <rect x="42" y="310" width="178" height="84" rx="6" class="node-card" />
+  <rect x="42" y="310" width="4" height="84" rx="2" fill="#4A525D" />
+  <text x="56" y="334" class="t-node">Incident Query</text>
+  <text x="56" y="354" class="t-body">Symptoms or HTTP errors</text>
+  <text x="56" y="373" class="t-mono" fill="#4A525D">POST /api/triage/search</text>
+
+  <!-- Node 2.2 -->
+  <rect x="252" y="310" width="178" height="84" rx="6" class="node-card" />
+  <rect x="252" y="310" width="4" height="84" rx="2" fill="#B83B1D" />
+  <text x="266" y="334" class="t-node">API Guardrails</text>
+  <text x="266" y="354" class="t-body">Sliding rate limit (429)</text>
+  <text x="266" y="373" class="t-mono" fill="#B83B1D">X-Request-ID JSON log</text>
+
+  <!-- Node 2.3 -->
+  <rect x="462" y="310" width="178" height="84" rx="6" class="node-card" />
+  <rect x="462" y="310" width="4" height="84" rx="2" fill="#0F5E45" />
+  <text x="476" y="334" class="t-node">BM25 Shortlist</text>
+  <text x="476" y="354" class="t-body">Okapi Top-K ranking</text>
+  <text x="476" y="373" class="t-mono" fill="#0F5E45">Evaluates APPROVED only</text>
+
+  <!-- Node 2.4 -->
+  <rect x="672" y="310" width="178" height="84" rx="6" class="node-card" />
+  <rect x="672" y="310" width="4" height="84" rx="2" fill="#1E4E8C" />
+  <text x="686" y="334" class="t-node">Gemini Interactions</text>
+  <text x="686" y="354" class="t-body">gemini-4-hydrogen JSON</text>
+  <text x="686" y="373" class="t-mono" fill="#1E4E8C">Citation ID guardrail</text>
+
+  <!-- Node 2.5 -->
+  <rect x="882" y="310" width="192" height="84" rx="6" class="node-card" />
+  <rect x="882" y="310" width="4" height="84" rx="2" fill="#0F5E45" />
+  <text x="896" y="334" class="t-node">Verified Fix + Stats</text>
+  <text x="896" y="354" class="t-body">Cited symptoms &amp; steps</text>
+  <text x="896" y="373" class="t-mono" fill="#0F5E45">triage_runs -&gt; p95 ms</text>
+
+  <!-- Fallback Routing -->
+  <path d="M 761 394 L 761 410" class="wire-base" />
+  <path d="M 761 394 L 761 410" class="flow-fallback" marker-end="url(#arrowAmber)" />
+
+  <path d="M 551 394 L 551 446 L 610 446" class="wire-base" />
+  <path d="M 551 394 L 551 446 L 610 446" class="flow-fallback" marker-end="url(#arrowAmber)" />
+
+  <path d="M 906 446 L 978 446 L 978 399" class="wire-base" />
+  <path d="M 906 446 L 978 446 L 978 399" class="flow-fallback" marker-end="url(#arrowAmber)" />
+
+  <!-- Lane 2 Bottom Callouts -->
+  <rect x="42" y="416" width="484" height="60" rx="6" class="chip-white" />
+  <text x="56" y="438" class="t-node" style="font-size:12px;">Zero-Hallucination &amp; SEV-1 Availability Guarantee</text>
+  <text x="56" y="458" class="t-body">Unrecognized AI record IDs are blocked cleanly; Gemini API failures fall back without 502 outages.</text>
+
+  <rect x="616" y="416" width="290" height="60" rx="6" class="fallback-card" />
+  <circle cx="890" cy="432" r="5" fill="#8A4B00" class="pulse-dot" />
+  <text x="630" y="438" class="t-node" fill="#8A4B00" style="font-size:12.5px;">Offline BM25 Graceful Fallback</text>
+  <text x="630" y="458" class="t-mono" fill="#8A4B00">degraded_mode: true (200 OK)</text>
+
+  <!-- LANE 3: PLATFORM & SCALE TOPOLOGY -->
+  <rect x="28" y="504" width="522" height="78" rx="8" class="node-card" />
+  <rect x="28" y="504" width="4" height="78" rx="2" fill="#B83B1D" />
+  <text x="44" y="527" class="t-node" fill="#B83B1D">Demo Deployment ($0 Cloud Run FinOps Guardrails)</text>
+  <text x="44" y="547" class="t-mono">Cloud Run us-central1 (min=0, max=1, 256Mi, cpu_idle=true, timeout=15s)</text>
+  <text x="44" y="566" class="t-body">Artifact Registry keep_count=1 (&lt;0.5GB tier) | Ephemeral SQLite /tmp | USD 1 budget alert</text>
+
+  <rect x="570" y="504" width="522" height="78" rx="8" class="node-card" />
+  <rect x="570" y="504" width="4" height="78" rx="2" fill="#0F5E45" />
+  <text x="586" y="527" class="t-node" fill="#0F5E45">Production Banking Scale Path (100,000+ Incidents)</text>
+  <text x="586" y="547" class="t-mono">Cloud IAP (OIDC) + Secret Manager + Private VPC Cloud SQL</text>
+  <text x="586" y="566" class="t-body">PostgreSQL tsvector + pgvector HNSW (RRF) + Cloud Logging alerts &amp; Grafana/Power BI export</text>
+</svg>

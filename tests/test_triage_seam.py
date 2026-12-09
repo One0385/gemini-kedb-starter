@@ -238,3 +238,30 @@ def test_create_triage_engine_selects_offline_or_gemini_by_api_key() -> None:
 
     live = create_triage_engine(api_key="synthetic-test-key", model="gemini-4-hydrogen")
     assert isinstance(live, GeminiTriageEngine)
+
+
+def test_triage_service_gracefully_degrades_to_bm25_when_primary_engine_fails() -> None:
+    store = _seed_mixed_store()
+
+    class FailingGeminiEngine:
+        engine_name = "gemini-4-hydrogen"
+
+        def diagnose(
+            self, query: str, approved_records: list[KnownErrorRecord]
+        ) -> TriageResponse:
+            raise TriageEngineError("Upstream Gemini API quota timeout (503)")
+
+    service = TriageService(store=store, engine=FailingGeminiEngine())
+    result = service.search("cloud-sql-pool HTTP 503 QueuePool limit exceeded")
+
+    assert result.matched is True
+    assert result.matched_id == "KE-101"
+    assert result.degraded_mode is True
+    assert result.fallback_reason is not None
+    assert "timeout" in result.fallback_reason.lower()
+    assert result.engine == "offline-bm25-demo"
+
+    metrics = store.get_metrics()
+    assert metrics.total_searches == 1
+    assert metrics.matched_searches == 1
+    assert metrics.by_engine == {"offline-bm25-demo": 1}

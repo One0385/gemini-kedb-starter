@@ -9,12 +9,12 @@
 - Run local Web UI & API: `uv run uvicorn gemini_kedb.api:app --reload --port 8080`
 
 ## Confirmed Boundary Seams (TDD Rules)
-1. **Persistent Store (`src/gemini_kedb/store.py`):** `KnownErrorStore` protocol implemented by `SQLKnownErrorStore` (SQLite default / PostgreSQL via `DATABASE_URL`) and `InMemoryKnownErrorStore`, storing KEDB records, field-level `AuditEntry` diffs, and `triage_runs` metrics.
-2. **Approval Governance (`src/gemini_kedb/governance.py`):** Enforces `DRAFT -> IN_REVIEW -> APPROVED | REJECTED` plus `edit_record()` field-diff logging and automatic `APPROVED -> IN_REVIEW` demotion on edit.
-3. **Hybrid Triage Retrieval (`src/gemini_kedb/triage.py`):** Accepts `APPROVED` records only; ranks candidates via `BM25Retriever`; supports `OfflineBM25TriageEngine` and `GeminiTriageEngine` (`client.interactions.create` + JSON Schema + citation ID guardrail).
+1. **Persistent Store (`src/gemini_kedb/store.py`):** `KnownErrorStore` protocol implemented by `SQLKnownErrorStore` (SQLite default / PostgreSQL via `DATABASE_URL`) and `InMemoryKnownErrorStore`, storing KEDB records with optimistic `version` locking, auto-migrated `version` column, field-level `AuditEntry` diffs, and `triage_runs` metrics.
+2. **Approval Governance (`src/gemini_kedb/governance.py`):** Enforces `DRAFT -> IN_REVIEW -> APPROVED | REJECTED`, four-eyes maker-checker separation (`SelfApprovalNotAllowedError` -> `403`), optimistic version checks (`ConcurrencyConflictError` -> `409`), `edit_record()` field-diff logging, and automatic `APPROVED -> IN_REVIEW` demotion on edit.
+3. **Hybrid Triage Retrieval (`src/gemini_kedb/triage.py`):** Accepts `APPROVED` records only; ranks candidates via `BM25Retriever`; supports `OfflineBM25TriageEngine` and `GeminiTriageEngine` (`client.interactions.create` + JSON Schema + citation ID guardrail) with automatic `degraded_mode` BM25 fallback inside `TriageService`.
 4. **Messy-Ticket Draft Cleaner (`src/gemini_kedb/extractor.py`):** Masks IPs, emails, and secrets prior to extraction; supports zero-cost `OfflineDraftExtractor` and low-cost `GeminiDraftExtractor` (`gemini-3.5-flash-lite` default, `gemma-4-26b-a4b-it`, `gemini-4-hydrogen`).
 5. **Golden Eval Harness (`src/gemini_kedb/eval_runner.py`):** Runs `evals/golden_cases.json` verifying Top-1 accuracy, Recall@3, zero unapproved/false-positive leaks, citation fidelity, and latency.
-6. **HTTP API & Web UI (`src/gemini_kedb/api.py`):** FastAPI routes built via `create_app(...)`, adding `PATCH /api/known-errors/{id}`, `POST /api/known-errors/extract`, and `GET /api/metrics`.
+6. **HTTP API, Resilience & Architecture Assets (`src/gemini_kedb/api.py`, `src/gemini_kedb/resilience.py`):** FastAPI routes built via `create_app(...)`, adding `X-Request-ID` structured JSON logs, sliding-window rate limiting (`RATE_LIMIT_PER_MINUTE` -> `429`), and `GET /assets/architecture-animated.svg` (`docs/assets/architecture-animated.svg`, alongside `docs/ARCHITECTURE.md` and `docs/adr/`).
 
 ## Hard Constraints
 - Always use `google-genai >= 3.5.0` (`from google import genai`) and current models (`gemini-4-hydrogen`, `gemini-3.5-flash-lite`, `gemma-4-26b-a4b-it`). Never use legacy `google-generativeai`, `generateContent`, or deprecated `gemini-1.5` / `gemini-2.0` / `gemini-2.5` models.
