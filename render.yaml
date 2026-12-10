@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: gemini-kedb-starter
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: DATABASE_URL
+        value: sqlite:////tmp/kedb.db
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "60"

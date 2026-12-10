@@ -38,10 +38,10 @@ Open in **GitHub Codespaces** (`.devcontainer/devcontainer.json` installs `uv`, 
 uv run uvicorn gemini_kedb.api:app --host 0.0.0.0 --port 8080
 ```
 
-### Option 2: Hybrid Hosting (Private Cloud Run + Public Hugging Face Space)
+### Option 2: Hybrid Hosting (Private Cloud Run + Public Render Free Docker)
 Run the exact same Docker image across both targets:
 - **Private GCP Cloud Run:** See [`docs/CLOUD_RUN_DEPLOY.md`](docs/CLOUD_RUN_DEPLOY.md) for the step-by-step **Google Cloud Shell** + Terraform deployment runbook (`--no-allow-unauthenticated`, `us-central1`, `max_instances=1`, `256Mi`, Artifact Registry `keep_count=1`, budget alert).
-- **Public Hugging Face Space (`$0` flat):** See [`docs/HUGGINGFACE_DEPLOY.md`](docs/HUGGINGFACE_DEPLOY.md) and [`.github/workflows/sync-hf-space.yml`](.github/workflows/sync-hf-space.yml) to mirror the container onto a public Docker Space on port `8080` for recruiter/portfolio access with zero credit card exposure.
+- **Public Render Free Docker (`$0/month`, Singapore, no credit card):** See [`docs/RENDER_DEPLOY.md`](docs/RENDER_DEPLOY.md) and [`render.yaml`](render.yaml), or launch in one click via the [Render Blueprint Deploy](https://render.com/deploy?repo=https://github.com/One0385/gemini-kedb-starter) (`auto-deploys` from `main`).
 
 ### Option 3: Local Isolated `uv` Environment
 ```bash
