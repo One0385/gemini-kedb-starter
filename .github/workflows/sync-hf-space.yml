@@ -1,0 +1,61 @@
+name: Sync Hugging Face Space
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Sync runtime bundle to Hugging Face Space
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sync to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE_REPO: ${{ secrets.HF_SPACE_REPO }}
+        run: |
+          if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE_REPO" ]; then
+            echo "Skipping Hugging Face Space sync: set HF_TOKEN and HF_SPACE_REPO repository secrets to enable deployment."
+            exit 0
+          fi
+
+          STAGE_DIR="/tmp/hf-space"
+          rm -rf "$STAGE_DIR"
+          mkdir -p "$STAGE_DIR/docs"
+
+          cp Dockerfile pyproject.toml uv.lock "$STAGE_DIR/"
+          [ -f .dockerignore ] && cp .dockerignore "$STAGE_DIR/"
+          cp -r src data "$STAGE_DIR/"
+          cp -r docs/assets "$STAGE_DIR/docs/"
+          rm -f "$STAGE_DIR"/data/*.db*
+
+          cat <<'EOF' > "$STAGE_DIR/README.md"
+          ---
+          title: Gemini KEDB Starter
+          emoji: 🛡️
+          colorFrom: red
+          colorTo: gray
+          sdk: docker
+          app_port: 8080
+          pinned: false
+          license: mit
+          ---
+
+          EOF
+          cat README.md >> "$STAGE_DIR/README.md"
+
+          cd "$STAGE_DIR"
+          git init -b main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Sync from GitHub (${GITHUB_SHA::7})"
+          git push --force "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE_REPO}" main

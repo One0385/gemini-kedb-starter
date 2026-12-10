@@ -5,11 +5,13 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy
+    UV_LINK_MODE=copy \
+    DATABASE_URL=sqlite:////tmp/kedb.db \
+    RATE_LIMIT_PER_MINUTE=60
 
 WORKDIR /app
 
-RUN useradd --create-home --shell /bin/sh appuser
+RUN useradd -m -u 1000 --shell /bin/sh appuser
 
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
