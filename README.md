@@ -4,6 +4,9 @@
 
 > **Problem Solved:** Operations engineers often copy messy chat/ticket dumps into external AI chats to clean fields before pasting into KEDB, risking accidental exposure of internal IPs/emails, while unverified or self-approved workarounds risk spreading bad fixes. This starter masks sensitive data *before* extraction, enforces `Draft -> In Review -> Approved` four-eyes governance with atomic version locking, guarantees search results only cite peer-reviewed entries, and degrades smoothly to offline BM25 during AI outages.
 
+**Live Public Demo (Render, Singapore):** [https://gemini-kedb-starter.onrender.com](https://gemini-kedb-starter.onrender.com) (100% synthetic data, Offline Demo Mode, Swagger API docs at [`/docs`](https://gemini-kedb-starter.onrender.com/docs)).
+*Note: Hosted on Render's Free tier (sleeps after 15 minutes of inactivity; the first visit may take ~45 to 60 seconds to wake up).*
+
 ---
 
 ## High-Level System Architecture
@@ -41,7 +44,7 @@ uv run uvicorn gemini_kedb.api:app --host 0.0.0.0 --port 8080
 ### Option 2: Hybrid Hosting (Private Cloud Run + Public Render Free Docker)
 Run the exact same Docker image across both targets:
 - **Private GCP Cloud Run:** See [`docs/CLOUD_RUN_DEPLOY.md`](docs/CLOUD_RUN_DEPLOY.md) for the step-by-step **Google Cloud Shell** + Terraform deployment runbook (`--no-allow-unauthenticated`, `us-central1`, `max_instances=1`, `256Mi`, Artifact Registry `keep_count=1`, budget alert).
-- **Public Render Free Docker (`$0/month`, Singapore, no credit card):** See [`docs/RENDER_DEPLOY.md`](docs/RENDER_DEPLOY.md) and [`render.yaml`](render.yaml), or launch in one click via the [Render Blueprint Deploy](https://render.com/deploy?repo=https://github.com/One0385/gemini-kedb-starter) (`auto-deploys` from `main`).
+- **Public Render Free Docker (`$0/month`, Singapore, no credit card):** Live at [https://gemini-kedb-starter.onrender.com](https://gemini-kedb-starter.onrender.com). See [`docs/RENDER_DEPLOY.md`](docs/RENDER_DEPLOY.md) and [`render.yaml`](render.yaml), or launch your own copy via the [Render Blueprint Deploy](https://render.com/deploy?repo=https://github.com/One0385/gemini-kedb-starter) (`auto-deploys` from `main`).
 
 ### Option 3: Local Isolated `uv` Environment
 ```bash
